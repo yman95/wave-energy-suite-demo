@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Wave Forecast · Global</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14'>🌊</text></svg>">
 <link rel="stylesheet" href="lib/leaflet.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
@@ -45,6 +46,7 @@
     <button class="fbtn active" data-font="md" title="Default text">A</button>
     <button class="fbtn" data-font="lg" title="Large text">A+</button>
   </div>
+  <button class="vbtn" id="apiBtn" title="Forecast v2 REST API backend for server-side 10-basin HGB Virtual Buoys">API: Static</button>
   <button class="vbtn" id="themeBtn" title="Toggle light / dark mode">☀ Light</button>
   <button class="vbtn" id="legalBtn" title="Decision-support notice &amp; mute settings">Notice</button>
 </div>
@@ -97,6 +99,27 @@
         </select>
       </label>
       <button class="legal-accept" id="legalAccept" type="button" disabled>I Understand &amp; Continue</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ovl" id="apiModal" hidden role="dialog" aria-modal="true" aria-labelledby="apiTitle">
+  <div class="modal-card" style="width:min(36rem, 100%)">
+    <button class="close" id="apiClose" aria-label="Close">×</button>
+    <h2 id="apiTitle">Live REST API Backend (Server 10-Basin HGB)</h2>
+    <p class="note">Connect to a running <code>api/server.py</code> or Docker container so offshore <em>Virtual Buoy</em> clicks run server-side 10-basin Quantile HGB inference + GEBCO depth + 36-azimuth fetch + neighbor IDW assimilation. Static GitHub Pages uses client-side Open-Meteo + IDW fallback automatically when disconnected.</p>
+    <div class="api-form">
+      <label>API Base URL
+        <input type="url" id="apiUrlInput" placeholder="Auto (same-origin) or http://localhost:8080">
+      </label>
+      <label>Optional API Key (<code>X-API-Key</code>)
+        <input type="password" id="apiKeyInput" placeholder="Leave blank if public">
+      </label>
+      <div class="note" id="apiStatusMsg">Status: Static fallback mode</div>
+      <div class="exp-row">
+        <button class="legal-accept" id="apiSaveBtn" type="button">Test &amp; Save</button>
+        <button class="exp-btn" id="apiClearBtn" type="button">Use Static Fallback</button>
+      </div>
     </div>
   </div>
 </div>

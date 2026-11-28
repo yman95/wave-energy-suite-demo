@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Wave Prediction &amp; Offshore Energy Suite — North America</title>
+  <title>Wave Prediction &amp; Offshore Energy Suite</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14'>🌊</text></svg>">
   <style>
     :root {
       --bg: #070d16;
@@ -276,8 +277,8 @@
             (tide + atmospheric storm surge), and operational planning tools worldwide.
           </p>
           <ul>
-            <li><strong>179 buoys (139 live metocean feeds), 44 global tide gauges &amp; 49 hotspots</strong> powered by <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179 intl + 53 NA/DFO 1974–2026 government buoys</strong>, <strong>36 UHSLC/NOAA/DFO tide gauges</strong>, <strong>104 18-mission 1985–2026 IMOS altimetry tiles</strong>, <strong>ERA5/SST (178/179)</strong> &amp; <strong>STOFS-2D</strong>)</li>
-            <li><strong>Global observation-free Virtual Buoys &amp; Live Scorecard:</strong> toggle <em>Virtual Buoy</em> anywhere offshore (blocks inland clicks) and inspect rolling 30-day accuracy &amp; operational conformal calibration in <em>Skill</em></li>
+            <li><strong>212 buoys (174 live metocean feeds), 44 global tide gauges &amp; 49 hotspots</strong> powered by <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179 intl + 53 NA/DFO 1974–2026 government buoys</strong>, <strong>36 UHSLC/NOAA/DFO tide gauges</strong>, <strong>104 18-mission 1985–2026 IMOS altimetry tiles</strong>, <strong>ERA5/SST (179/179)</strong> &amp; <strong>STOFS-2D</strong>)</li>
+            <li><strong>Global observation-free Virtual Buoys &amp; Live Scorecard:</strong> toggle <em>Virtual Buoy</em> anywhere offshore (blocks inland clicks; upgrades automatically to server-side 10-basin HGB inference via <em>API</em> / Docker) and inspect multi-horizon 1–72h operational accuracy &amp; conformal calibration in <em>Skill</em></li>
             <li><strong>Joint Wind + Wave + Te O&amp;M scheduler:</strong> RM3/RM5/RM6/PB10 + GO/NO-GO + <em>Calibrate Buoy CSV</em></li>
             <li><strong>EOC &amp; research workflows:</strong> CSV/GeoJSON export, Print EOC Brief &amp; <em>Skill</em> live scorecard modal</li>
           </ul>
@@ -373,8 +374,8 @@
             <tr>
               <td>Downscaling v2 (US, CA &amp; Global Atlas)</td>
               <td>AEP / Energy Error vs. Hindcast &amp; Buoys</td>
-              <td class="mono">US Spatial CV MAPE <span class="ok">0.0597</span> · Intl LOSO |J err| <span class="ok">0.125</span></td>
-              <td>US ERA5 <span class="mono">0.1119→0.0597</span>; DFO BC <span class="mono">0.233→0.165</span>; 94-buoy Intl WAM025 <span class="mono">0.262→0.125</span> (<span class="mono">-52%</span>)</td>
+              <td class="mono">US Spatial CV MAPE <span class="ok">0.0597</span> · Intl LOSO |J err| <span class="ok">0.123</span></td>
+              <td>US ERA5 <span class="mono">0.1119→0.0597</span>; DFO BC <span class="mono">0.233→0.165</span>; 94-buoy Intl WAM025 <span class="mono">0.262→0.123</span> (<span class="mono">-53%</span>)</td>
             </tr>
           </tbody>
         </table>

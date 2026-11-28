@@ -376,6 +376,76 @@
   }
   if ($('legalBtn')) $('legalBtn').onclick = () => openLegalModal(legalMuted());
   if (!legalMuted()) openLegalModal(false);
+
+  // Optional REST API backend (auto-enabled on api/server.py via WAVE_API_AUTO or user URL)
+  const apiCfg = { url: '', key: '', live: false, info: null };
+  function updateApiUi(msg) {
+    if ($('apiBtn')) {
+      $('apiBtn').textContent = apiCfg.live ? 'API: Live HGB ✓' : 'API: Static';
+      $('apiBtn').classList.toggle('active', apiCfg.live);
+    }
+    if ($('apiStatusMsg')) $('apiStatusMsg').textContent = msg || (apiCfg.live ? `Connected: ${apiCfg.url} (${apiCfg.info?.n_stations ?? '?'} buoys)` : 'Status: Static fallback mode');
+  }
+  async function connectApi(url, key, persist) {
+    const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
+    apiCfg.url = cleanUrl;
+    apiCfg.key = String(key || '').trim();
+    apiCfg.live = false;
+    apiCfg.info = null;
+    if (!cleanUrl) {
+      if (persist) { try { localStorage.removeItem('wave_api_url'); localStorage.removeItem('wave_api_key'); } catch (_) {} }
+      updateApiUi('Status: Static fallback mode (Open-Meteo + IDW)');
+      return false;
+    }
+    try {
+      const hdrs = apiCfg.key ? { 'X-API-Key': apiCfg.key } : {};
+      const r = await fetch(`${cleanUrl}/v1/health`, { headers: hdrs });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const js = await r.json();
+      if (js.capabilities && js.capabilities.auth_required && apiCfg.key) {
+        const r2 = await fetch(`${cleanUrl}/v1/stations`, { headers: hdrs });
+        if (!r2.ok) throw new Error(`Auth check failed (HTTP ${r2.status})`);
+      }
+      apiCfg.live = true;
+      apiCfg.info = js;
+      if (persist) {
+        try {
+          localStorage.setItem('wave_api_url', cleanUrl);
+          if (apiCfg.key) localStorage.setItem('wave_api_key', apiCfg.key); else localStorage.removeItem('wave_api_key');
+        } catch (_) {}
+      }
+      updateApiUi(`Connected: ${cleanUrl} (${js.n_stations} buoys, 10-basin HGB ready)`);
+      return true;
+    } catch (err) {
+      apiCfg.live = false;
+      updateApiUi(`Connection failed (${err.message}); using static fallback.`);
+      return false;
+    }
+  }
+  let initialApiUrl = '', initialApiKey = '';
+  try {
+    initialApiUrl = localStorage.getItem('wave_api_url') || window.WAVE_API_URL || window.WAVE_API_AUTO || '';
+    initialApiKey = localStorage.getItem('wave_api_key') || '';
+  } catch (_) {
+    initialApiUrl = window.WAVE_API_URL || window.WAVE_API_AUTO || '';
+  }
+  const apiReady = initialApiUrl ? connectApi(initialApiUrl, initialApiKey, false) : Promise.resolve(false);
+  if ($('apiBtn')) $('apiBtn').onclick = () => {
+    if ($('apiUrlInput')) $('apiUrlInput').value = apiCfg.url || window.WAVE_API_AUTO || '';
+    if ($('apiKeyInput')) $('apiKeyInput').value = apiCfg.key || '';
+    if ($('apiModal')) $('apiModal').hidden = false;
+  };
+  if ($('apiClose')) $('apiClose').onclick = () => { if ($('apiModal')) $('apiModal').hidden = true; };
+  if ($('apiModal')) $('apiModal').onclick = (e) => { if (e.target === $('apiModal')) $('apiModal').hidden = true; };
+  if ($('apiSaveBtn')) $('apiSaveBtn').onclick = async () => {
+    const ok = await connectApi($('apiUrlInput')?.value, $('apiKeyInput')?.value, true);
+    if (ok && $('apiModal')) setTimeout(() => { $('apiModal').hidden = true; }, 350);
+  };
+  if ($('apiClearBtn')) $('apiClearBtn').onclick = async () => {
+    await connectApi('', '', true);
+    if ($('apiUrlInput')) $('apiUrlInput').value = '';
+    if ($('apiKeyInput')) $('apiKeyInput').value = '';
+  };
   const REGION_VIEWS = {
     global: [[22, -25], 2],
     na: [[44, -105], 3],
@@ -550,6 +620,40 @@
     };
     virtualStations['v:custom'] = baseV;
     openDrawer('v:custom');
+    await apiReady;
+    if (!isReplay && apiCfg.live && apiCfg.url && navigator.onLine !== false) {
+      try {
+        const hdrs = apiCfg.key ? { 'X-API-Key': apiCfg.key } : {};
+        const rApi = await fetch(`${apiCfg.url}/v1/forecast?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&live=1`, { headers: hdrs });
+        if (rApi.status === 422) {
+          const ej = await rApi.json().catch(() => ({}));
+          if (virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
+          $('drawer').hidden = true; document.body.classList.remove('drawer-open'); selected = null; refresh();
+          L.popup({ closeButton: true, maxWidth: 260 }).setLatLng([lat, lon]).setContent(`<b>Land location (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)</b><br>${ej.error || 'Ocean forecasts apply offshore only.'}`).openOn(map);
+          return;
+        }
+        if (rApi.ok) {
+          const srv = await rApi.json();
+          virtualStations['v:custom'] = Object.assign({}, baseV, {
+            name: customLabel || srv.name || baseV.name,
+            t0: srv.t0 || baseT0,
+            depth: srv.depth,
+            dist_shore_km: srv.dist_shore_km,
+            open_sectors: srv.open_sectors,
+            validation_tier: srv.validation_tier,
+            model_region: srv.model_region,
+            fc_model: srv.fc_model || `Server 10-Basin HGB (${srv.model_region || 'v2'})`,
+            hs: srv.hs || idw.hs,
+            P: srv.P || idw.P,
+            te: srv.te || idw.te,
+            raw_hs: srv.raw_hs || idw.raw_hs,
+            wspd: srv.wspd || idw.wspd,
+          });
+          if (selected === 'v:custom') refresh();
+          return;
+        }
+      } catch (_) { /* fall through cleanly to client-side Open-Meteo + IDW fallback */ }
+    }
     if (!isReplay && navigator.onLine !== false) {
       try {
         const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=wave_height,wave_period&forecast_days=4&timezone=GMT&format=csv`;
@@ -646,6 +750,7 @@
       MF_GFS: 'Météo-France · NOAA GFS-Wave',
       MF_NDBC: 'Météo-France / WMO',
       BOM_NOAA: 'Australia WMO / NOAA',
+      NOAA_NDBC: 'NOAA NDBC Global Ocean',
       DFO: 'DFO/ECCC buoy ' + sid.slice(1),
       NOAA: 'NOAA NDBC ' + sid,
     };
