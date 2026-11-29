@@ -5,11 +5,46 @@
   const DATA = LIVE || REPLAY;
   if (!DATA) { document.getElementById('issued').textContent = 'No forecast data found - run RUN_FORECAST.cmd'; return; }
   const isReplay = !LIVE;
-  const H = DATA.hours, N = H.length;
+  const H = DATA.hours, N = H.length, EXT_H = DATA.ext_hours || [];
+  let hzMode = '72';
+  const activeH = () => (hzMode === '240' && EXT_H.length) ? H.concat(EXT_H) : H;
+  const VESSELS = DATA.vessels || {
+    ctv_24m: { id: 'ctv_24m', label: '24m CTV (Bow-Fender Push-On)', tp_grid_s: [4, 6, 8, 10, 12, 15, 20], hs_limit_m: [1.8, 1.7, 1.5, 1.4, 1.3, 1.2, 1.1], max_hmax_m: 2.6, max_wspd_ms: 14, max_cross_deg: 55, max_curr_ms: 1.5, min_window_h: 6 },
+    sov_w2w: { id: 'sov_w2w', label: 'SOV Walk-to-Work (Motion-Compensated)', tp_grid_s: [4, 6, 8, 10, 12, 15, 20], hs_limit_m: [3.2, 3.0, 2.8, 2.5, 2.3, 2.1, 1.9], max_hmax_m: 4.8, max_wspd_ms: 18, max_cross_deg: 65, max_curr_ms: 2.0, min_window_h: 12 },
+    crane_hlv: { id: 'crane_hlv', label: 'Heavy-Lift Crane Vessel (Resonance Curve)', tp_grid_s: [4, 6, 8, 10, 12, 14, 17, 20], hs_limit_m: [2.0, 1.9, 1.6, 1.1, 1.0, 1.1, 1.3, 1.4], max_hmax_m: 3.1, max_wspd_ms: 12, max_cross_deg: 45, max_curr_ms: 1.2, min_window_h: 12 },
+  };
+  let customVessel = null;
+  let gaugeSlope = 0.05;
   const stations = DATA.stations, gauges = DATA.gauges || {}, virtualPoints = DATA.virtual_points || [];
   const virtualStations = {};
   const gaugeOf = {}; Object.entries(gauges).forEach(([gid, g]) => { (gaugeOf[g.buoy] = gaugeOf[g.buoy] || []).push(gid); });
   const getStation = (sid) => stations[sid] || virtualStations[sid];
+  function stVal(s, key, q, idx) {
+    if (!s) return null;
+    if (idx < N) return q == null ? s[key]?.[idx] : s[key]?.[q]?.[idx];
+    const ei = idx - N;
+    const ek = 'ext_' + key;
+    return q == null ? s[ek]?.[ei] : s[ek]?.[q]?.[ei];
+  }
+  function stockdonRunup(hs, tp, beta) {
+    if (!(beta > 0) || hs == null || hs <= 0.01) return 0;
+    const t = Math.max(3.0, Math.min(25.0, tp || 8.0));
+    const L0 = 9.81 * t * t / (2 * Math.PI);
+    const hl = Math.sqrt(Math.max(0, hs * L0));
+    const su = 0.35 * beta * hl;
+    const sw = 0.5 * hl * Math.sqrt(0.563 * beta * beta + 0.004);
+    const xi = beta / Math.sqrt(Math.max(1e-6, hs / Math.max(1, L0)));
+    return xi < 0.3 ? 0.043 * hl : 1.1 * (su + sw);
+  }
+  function vesselHsLim(vProf, teVal) {
+    if (!vProf) return 2.0;
+    const xg = vProf.tp_grid_s || [4, 20], yg = vProf.hs_limit_m || [2, 2];
+    const t = teVal == null || isNaN(teVal) ? 10.0 : teVal;
+    if (t <= xg[0]) return yg[0];
+    if (t >= xg[xg.length - 1]) return yg[yg.length - 1];
+    for (let k = 0; k < xg.length - 1; k++) if (t <= xg[k + 1]) return lerp(yg[k], yg[k + 1], (t - xg[k]) / (xg[k + 1] - xg[k]));
+    return yg[yg.length - 1];
+  }
 
   // ---------- helpers
   const $ = (id) => document.getElementById(id);
@@ -50,26 +85,49 @@
   const P_STOPS = [[0, [49, 46, 129]], [10, [124, 58, 237]], [25, [219, 39, 119]], [50, [249, 115, 22]], [100, [253, 230, 138]]];
   const LVL = [{ c: '#34d399', t: 'No warning' }, { c: '#facc15', t: 'Advisory' }, { c: '#fb923c', t: 'Warning' }, { c: '#ef4444', t: 'Major' }];
 
+  function gaugeTwlAt(g, q, i) {
+    const base = g.twl?.[q]?.[i];
+    if (base == null || i >= N) return base;
+    if (gaugeSlope <= 0) return base;
+    const whs = g.wave_hs?.[i], wtp = g.wave_tp?.[i];
+    const r2 = (whs != null && wtp != null) ? stockdonRunup(whs, wtp, gaugeSlope) : ((g.runup_r2_m?.[i] || 0) * (gaugeSlope / 0.05));
+    return base + r2;
+  }
   function floodAt(gid, i) {
-    const g = gauges[gid], th = g.thresholds, m = g.twl[1][i], hi = g.twl[2][i]; let fl = 0;
+    const g = gauges[gid], th = g.thresholds;
+    if (i >= N) return { lvl: 0, r: [] };
+    const m = gaugeTwlAt(g, 1, i), hi = gaugeTwlAt(g, 2, i); let fl = 0;
     if (m == null) return { lvl: 0, r: [] };
     if (m > th.moderate) fl = 3; else if (m > th.minor) fl = 2; else if (hi > th.minor) fl = 1;
-    return { lvl: fl, r: fl ? [`${['', 'Possible', 'Likely', 'Significant'][fl]} coastal flooding at ${g.name}: water level ${m.toFixed(2)} m (P90 ${hi.toFixed(2)}) vs minor ${th.minor.toFixed(2)} m above MHHW`] : [] };
+    const tag = gaugeSlope > 0 ? `open-coast TWL+R2% (β=${gaugeSlope.toFixed(2)})` : 'harbor water level';
+    return { lvl: fl, r: fl ? [`${['', 'Possible', 'Likely', 'Significant'][fl]} coastal flooding at ${g.name}: ${tag} ${m.toFixed(2)} m (P90 ${hi.toFixed(2)}) vs minor ${th.minor.toFixed(2)} m above MHHW`] : [] };
   }
-  // warning level at hour index i for station sid -> {lvl, reasons[]}
+  // warning level at lead index i for station sid -> {lvl, reasons[]}
   function warnAt(sid, i) {
     const s = getStation(sid), r = []; let lvl = 0;
     if (!s) return { lvl: 0, r: [] };
-    const q50 = s.hs[1][i], q90 = s.hs[2][i];
-    if (s.hs_p99 != null && q50 > s.hs_p99) { lvl = 2; r.push(`High seas: median Hs ${q50.toFixed(1)} m above 1-in-100-hour level (${s.hs_p99.toFixed(1)} m)`); }
-    else if ((s.hs_p95 != null && q50 > s.hs_p95) || (s.hs_p99 != null && q90 > s.hs_p99)) { lvl = 1; r.push(`Elevated seas: Hs ${q50.toFixed(1)} m (P90 ${q90.toFixed(1)} m), local 95th pct ${s.hs_p95.toFixed(1)} m`); }
-    for (const gid of (gaugeOf[sid] || [])) {
-      const g = gauges[gid], th = g.thresholds, m = g.twl[1][i], hi = g.twl[2][i];
-      if (m != null) {
-        let fl = 0;
-        if (m > th.major) fl = 3; else if (m > th.moderate) fl = 3; else if (m > th.minor) fl = 2; else if (hi > th.minor) fl = 1;
-        if (fl) r.push(`${['', 'Possible', 'Likely', 'Significant'][fl]} coastal flooding at ${g.name}: water level ${m.toFixed(2)} m (P90 ${hi.toFixed(2)}) vs minor ${th.minor.toFixed(2)} m above MHHW`);
-        lvl = Math.max(lvl, fl);
+    const q50 = stVal(s, 'hs', 1, i), q90 = stVal(s, 'hs', 2, i);
+    if (q50 != null && s.hs_p99 != null && q50 > s.hs_p99) { lvl = 2; r.push(`High seas: median Hs ${q50.toFixed(1)} m above 1-in-100-hour level (${s.hs_p99.toFixed(1)} m)`); }
+    else if (q50 != null && ((s.hs_p95 != null && q50 > s.hs_p95) || (s.hs_p99 != null && q90 > s.hs_p99))) { lvl = 1; r.push(`Elevated seas: Hs ${q50.toFixed(1)} m (P90 ${q90.toFixed(1)} m), local 95th pct ${s.hs_p95.toFixed(1)} m`); }
+    if (i < N) {
+      const cr = s.cross_deg?.[i], hsw = s.hs_sw?.[i], hws = s.hs_ws?.[i];
+      if (cr != null && hsw != null && hws != null && hsw >= 0.8 && hws >= 0.6 && cr >= 45) {
+        lvl = Math.max(lvl, 1);
+        r.push(`Cross-sea hazard (${cr}° crossing): swell ${hsw.toFixed(1)} m + wind-sea ${hws.toFixed(1)} m`);
+      }
+      const stp = s.steepness?.[i];
+      if (stp != null && stp >= 0.045) {
+        lvl = Math.max(lvl, 1);
+        r.push(`Steep / breaking-risk sea state (steepness ${stp.toFixed(3)} ≥ 0.045)`);
+      }
+      const cm = s.curr_steep?.[i], ums = s.curr_ms?.[i];
+      if (cm != null && cm >= 1.15 && q50 >= 1.0) {
+        lvl = Math.max(lvl, 1);
+        r.push(`Opposing ocean current steepening (×${cm.toFixed(2)}, speed ${ums != null ? ums.toFixed(2) : '–'} m/s)`);
+      }
+      for (const gid of (gaugeOf[sid] || [])) {
+        const fl = floodAt(gid, i);
+        if (fl.lvl) { r.push(...fl.r); lvl = Math.max(lvl, fl.lvl); }
       }
     }
     return { lvl, r };
@@ -207,31 +265,36 @@
   function value(sid, i) {
     const s = getStation(sid);
     if (!s) return 0;
-    if (mode === 'sea') return s.hs[1][i];
-    if (mode === 'energy') return s.P[1][i];
+    if (mode === 'sea') return stVal(s, 'hs', 1, i) ?? 0;
+    if (mode === 'energy') return stVal(s, 'P', 1, i) ?? 0;
     return warnAt(sid, i).lvl;
   }
   function color(v) { return mode === 'sea' ? ramp(HS_STOPS, v) : mode === 'energy' ? ramp(P_STOPS, v) : LVL[v].c; }
   function refresh() {
     const borderCol = isLight() ? '#ffffff' : '#0b1220';
     const selCol = isLight() ? '#0f172a' : '#fff';
+    const hArr = activeH();
+    if (hi >= hArr.length) hi = hArr.length - 1;
+    const curLead = hArr[hi] || 1;
     Object.entries(markers).forEach(([sid, mk]) => {
       const s = stations[sid], v = value(sid, hi);
+      const q10 = stVal(s, 'hs', 0, hi), q90 = stVal(s, 'hs', 2, hi);
       mk.setStyle({ fillColor: color(v), radius: mode === 'warn' ? 7 + 3 * v : 9, color: sid === selected ? selCol : borderCol });
-      const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${s.hs[0][hi].toFixed(1)}–${s.hs[2][hi].toFixed(1)})`
+      const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${q10 != null ? q10.toFixed(1) : '–'}–${q90 != null ? q90.toFixed(1) : '–'})`
         : mode === 'energy' ? `${v.toFixed(1)} kW/m` : LVL[v].t;
       mk.setTooltipContent(`<b>${s.name}</b><br>${txt}`);
     });
     Object.entries(vMarkers).forEach(([vsid, vm]) => {
       const s = virtualStations[vsid], v = value(vsid, hi);
+      const q10 = stVal(s, 'hs', 0, hi), q90 = stVal(s, 'hs', 2, hi);
       vm.setStyle({ fillColor: color(v), radius: vsid === selected ? 8 : 6, color: vsid === selected ? selCol : '#38bdf8' });
-      const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${s.hs[0][hi].toFixed(1)}–${s.hs[2][hi].toFixed(1)})`
+      const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${q10 != null ? q10.toFixed(1) : '–'}–${q90 != null ? q90.toFixed(1) : '–'})`
         : mode === 'energy' ? `${v.toFixed(1)} kW/m` : LVL[v].t;
       vm.setTooltipContent(`<b>${s.name}</b> · Virtual Buoy<br>${txt}`);
     });
     const s0 = stations[Object.keys(stations)[0]];
-    $('lead').textContent = `T+${H[hi]} h`;
-    $('valid').textContent = fmtT(addH(DATA.issued || s0.t0, H[hi]));
+    $('lead').textContent = `T+${curLead} h` + (curLead > 72 ? ` (Day ${Math.ceil(curLead / 24)})` : '');
+    $('valid').textContent = fmtT(addH(DATA.issued || s0.t0, curLead));
     legend();
     Object.entries(gaugeMarkers).forEach(([gid, cm]) => {
       const f = floodAt(gid, hi).lvl;
@@ -321,9 +384,14 @@
       const ivHtml = ivRows ? `<div class="section"><h3>Global Regional Models — IEC TS 62600-101 Held-Out 2025–2026 Audit (Buoy + IMOS Altimetry)</h3>
         <table class="modal-tbl"><thead><tr><th>Region &amp; Verified Feed</th><th>Sites (Pairs)</th><th>Raw Hs</th><th>Local AI (V / B)</th><th>SI</th><th>R²</th><th>Storm P95 RMSE</th><th>Cov80</th><th>DM p</th></tr></thead><tbody>${ivRows}</tbody></table>
         <p class="note" style="margin-top:6px"><b>Method Disclosure:</b> Offline 2025–2026 benchmarks run strict zero-leakage temporal &amp; spatial splits in <i>hindcast-forced coastal downscaling</i> mode (ERA5-Ocean/marine + ERA5 SST/atmospheric boundary forcing + GEBCO geometry against global government buoys &amp; 18-mission IMOS satellite altimetry shelf tiles); live operational NWP forecast error &amp; conformal drift calibration are tracked above. <code>North Atlantic</code> is locally trained and validated in dual mode (<code>NATL_local</code>) across MET Norway, NDBC/OOI moorings, and 11 IMOS North Atlantic tiles.</p></div>` : '';
+      const hmA = bm.hmax_empirical_audit;
+      const hmHtml = (hmA && hmA.n_pairs > 0) ? `<div class="section"><h3>Maximum Individual Wave (H<sub>max</sub>) Empirical Buoy Audit (${hmA.n_buoys} Real HMAX Buoys · ${(hmA.n_pairs / 1000).toFixed(0)}k Pairs)</h3>
+        <table class="modal-tbl"><thead><tr><th>Observed H<sub>max</sub>/H<sub>s</sub> Ratio</th><th>Forristall (1978) RMSE</th><th>Rayleigh Classic RMSE</th><th>Forristall Bias</th><th>Rayleigh Bias</th><th>P90 Non-Exceedance</th></tr></thead>
+        <tbody><tr><td>${hmA.obs_median_ratio.toFixed(3)}</td><td><b>${hmA.forristall_rmse_m.toFixed(3)} m</b></td><td>${hmA.rayleigh_rmse_m.toFixed(3)} m</td><td>${hmA.forristall_bias_m >= 0 ? '+' : ''}${hmA.forristall_bias_m.toFixed(3)} m</td><td>+${hmA.rayleigh_bias_m.toFixed(3)} m</td><td>${hmA.p90_non_exceedance_pct.toFixed(1)}%</td></tr></tbody></table>
+        <p class="note" style="margin-top:6px">DNV-RP-C205 Forristall crest-to-trough statistics eliminate the classic Longuet-Higgins Rayleigh high bias against real measured buoy H<sub>max</sub> during 30-minute WMO bursts and apply a Miche/Battjes depth-breaking ceiling (0.78 d).</p></div>` : '';
       $('skillBody').innerHTML = scHtml + `
         <div class="section"><h3>North America Held-Out Mean (2024–2025)</h3>
-          <table class="modal-tbl"><thead><tr><th>Model</th><th>Hs RMSE</th><th>Power MAE</th><th>Spectral Te MAE</th><th>CRPS</th><th>Cov80</th></tr></thead><tbody>${wRows}</tbody></table></div>` + ivHtml + gsHtml + `
+          <table class="modal-tbl"><thead><tr><th>Model</th><th>Hs RMSE</th><th>Power MAE</th><th>Spectral Te MAE</th><th>CRPS</th><th>Cov80</th></tr></thead><tbody>${wRows}</tbody></table></div>` + ivHtml + gsHtml + hmHtml + `
         <div class="section"><h3>Atmospheric-Forced Storm Surge by Lead (26 NA Hindcast Gauges)</h3>
           <table class="modal-tbl"><thead><tr><th>Lead</th><th>Persistence RMSE</th><th>Surge AI RMSE</th><th>Cov80</th><th>Flood Hit Rate</th></tr></thead><tbody>${sRows}</tbody></table></div>`;
     }
@@ -334,7 +402,11 @@
   if ($('skillModal')) $('skillModal').onclick = (e) => { if (e.target === $('skillModal')) $('skillModal').hidden = true; };
   if ($('skillDlJson')) $('skillDlJson').onclick = () => dlFile('forecast_v2_benchmark.json', JSON.stringify(DATA.benchmark || {}, null, 2), 'application/json');
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && $('skillModal') && !$('skillModal').hidden) $('skillModal').hidden = true;
+    if (e.key === 'Escape') {
+      if ($('skillModal') && !$('skillModal').hidden) $('skillModal').hidden = true;
+      if ($('watchlistModal') && !$('watchlistModal').hidden) $('watchlistModal').hidden = true;
+      if ($('apiModal') && !$('apiModal').hidden) $('apiModal').hidden = true;
+    }
   });
 
   // First-visit decision-support legal warning & bounded mute (session / 6h / 24h / max 7d)
@@ -473,12 +545,29 @@
     if (!virtualMode) return;
     openVirtualAt(+e.latlng.lat.toFixed(3), +e.latlng.lng.toFixed(3));
   });
+  if (!EXT_H.length && $('hzToggle')) {
+    const b10 = $('hzToggle').querySelector('[data-hz="240"]');
+    if (b10) b10.disabled = true;
+  }
+  if ($('hzToggle')) $('hzToggle').querySelectorAll('.hbtn').forEach(b => {
+    b.onclick = () => {
+      if (b.disabled) return;
+      hzMode = b.dataset.hz === '240' ? '240' : '72';
+      $('hzToggle').querySelectorAll('.hbtn').forEach(x => x.classList.toggle('active', x === b));
+      const hArr = activeH();
+      $('hour').max = hArr.length;
+      if (hi >= hArr.length) { hi = hArr.length - 1; $('hour').value = hi + 1; }
+      if (hzMode === '240' && win.b <= 72) win.b = 240;
+      else if (hzMode === '72' && win.b > 72) win.b = 72;
+      refresh();
+    };
+  });
   $('hour').oninput = (e) => { hi = +e.target.value - 1; refresh(); };
   let timer = null;
   $('play').onclick = () => {
     if (timer) { clearInterval(timer); timer = null; $('play').textContent = '▶'; return; }
     $('play').textContent = '❚❚';
-    timer = setInterval(() => { hi = (hi + 1) % N; $('hour').value = hi + 1; refresh(); }, 250);
+    timer = setInterval(() => { const nAct = activeH().length; hi = (hi + 1) % nAct; $('hour').value = hi + 1; refresh(); }, 250);
   };
   $('close').onclick = () => {
     $('drawer').hidden = true; document.body.classList.remove('drawer-open');
@@ -488,11 +577,11 @@
   };
 
   // ---------- charts (plain SVG)
-  function chart({ series, band, ymin = 0, ymax, refs = [], obs = [], future = [], t0, nowIdx, unit, w = 420, h = 170 }) {
+  function chart({ series, band, extBand = null, ymin = 0, ymax, tmax = 72, refs = [], obs = [], future = [], t0, nowIdx, unit, w = 420, h = 170 }) {
     const pad = { l: 34, r: 16, t: 8, b: 20 };
+    const tmin = obs.length ? Math.min(-48, ...obs.map(o => o[0])) : 0;
     const xs = (t) => pad.l + (t - tmin) / (tmax - tmin) * (w - pad.l - pad.r);
-    const tmin = obs.length ? Math.min(-48, ...obs.map(o => o[0])) : 0, tmax = 72;
-    let vals = [].concat(...series.map(s => s.y), band ? band[1] : [], obs.map(o => o[1]), future.map(o => o[1]), refs.map(r => r.v)).filter(v => v != null && !isNaN(v));
+    let vals = [].concat(...series.map(s => s.y), band ? band[1] : [], extBand ? extBand[1] : [], obs.map(o => o[1]), future.map(o => o[1]), refs.map(r => r.v)).filter(v => v != null && !isNaN(v));
     ymax = ymax ?? Math.max(1, ...vals) * 1.08; ymin = Math.min(ymin, ...vals);
     const raw = (ymax - ymin) / 5, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
     ymin = Math.floor(ymin / step) * step; ymax = Math.ceil(ymax / step) * step;
@@ -501,17 +590,26 @@
     let g = `<svg viewBox="0 0 ${w} ${h}" role="img">`;
     g += '<g class="grid axis">';
     for (let v = ymin; v <= ymax + 1e-9; v += step) { g += `<line x1="${pad.l}" x2="${w - pad.r}" y1="${ys(v)}" y2="${ys(v)}"/><text x="${pad.l - 4}" y="${ys(v) + 3}" text-anchor="end">${+v.toFixed(2)}</text>`; }
-    for (const t of [-48, -24, 0, 24, 48, 72]) if (t >= tmin) g += `<text x="${xs(t)}" y="${h - 5}" text-anchor="middle">${t === 0 ? 'now' : (t > 0 ? '+' : '') + t + 'h'}</text>`;
+    const ticks = tmax > 72 ? [-48, 0, 72, 120, 168, 240] : [-48, -24, 0, 24, 48, 72];
+    for (const t of ticks) if (t >= tmin && t <= tmax) g += `<text x="${xs(t)}" y="${h - 5}" text-anchor="middle">${t === 0 ? 'now' : (t > 0 ? '+' : '') + t + 'h'}</text>`;
     g += '</g>';
     const zeroCol = isLight() ? 'rgba(15,23,42,.25)' : 'rgba(255,255,255,.25)';
     const obsCol = isLight() ? '#0f172a' : '#e2e8f0';
     g += `<line x1="${xs(0)}" x2="${xs(0)}" y1="${pad.t}" y2="${h - pad.b}" stroke="${zeroCol}" stroke-dasharray="2 3"/>`;
-    if (nowIdx != null) g += `<line x1="${xs(H[nowIdx])}" x2="${xs(H[nowIdx])}" y1="${pad.t}" y2="${h - pad.b}" stroke="#38bdf8" stroke-width="1.5"/>`;
+    if (tmax > 72) g += `<line x1="${xs(72)}" x2="${xs(72)}" y1="${pad.t}" y2="${h - pad.b}" stroke="${zeroCol}" stroke-dasharray="4 3"/>`;
+    const curArr = activeH();
+    if (nowIdx != null && curArr[nowIdx] != null) g += `<line x1="${xs(curArr[nowIdx])}" x2="${xs(curArr[nowIdx])}" y1="${pad.t}" y2="${h - pad.b}" stroke="#38bdf8" stroke-width="1.5"/>`;
     refs.forEach(r => { g += `<line x1="${pad.l}" x2="${w - pad.r}" y1="${ys(r.v)}" y2="${ys(r.v)}" stroke="${r.c}" stroke-dasharray="5 4" stroke-width="1.2"/><text x="${w - pad.r - 2}" y="${ys(r.v) - 3}" text-anchor="end" fill="${r.c}" font-size="10">${r.label}</text>`; });
     if (band) {
-      const up = band[1].map((v, i) => `${i ? 'L' : 'M'}${xs(H[i])},${ys(v)}`).join('');
-      const dn = band[0].map((v, i) => `L${xs(H[i])},${ys(v)}`).reverse().join('');
-      g += `<path d="${up}${dn}Z" fill="${band[2]}" opacity=".28"/>`;
+      const bx = band[3] || H;
+      const ptsU = [], ptsD = [];
+      band[1].forEach((v, i) => { if (v != null && band[0][i] != null) { ptsU.push(`${ptsU.length ? 'L' : 'M'}${xs(bx[i]).toFixed(1)},${ys(v).toFixed(1)}`); ptsD.push(`L${xs(bx[i]).toFixed(1)},${ys(band[0][i]).toFixed(1)}`); } });
+      if (ptsU.length) g += `<path d="${ptsU.join('')}${ptsD.reverse().join('')}Z" fill="${band[2]}" opacity=".28"/>`;
+    }
+    if (extBand) {
+      const exX = extBand[2], ptsU = [], ptsD = [];
+      extBand[1].forEach((v, i) => { if (v != null && extBand[0][i] != null) { ptsU.push(`${ptsU.length ? 'L' : 'M'}${xs(exX[i]).toFixed(1)},${ys(v).toFixed(1)}`); ptsD.push(`L${xs(exX[i]).toFixed(1)},${ys(extBand[0][i]).toFixed(1)}`); } });
+      if (ptsU.length) g += `<path d="${ptsU.join('')}${ptsD.reverse().join('')}Z" fill="${extBand[3]}" opacity=".18"/>`;
     }
     series.forEach(s => { g += `<path d="${path(s.x || H, s.y)}" fill="none" stroke="${s.c}" stroke-width="${s.wd || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''}/>`; });
     obs.forEach(o => { g += `<circle cx="${xs(o[0])}" cy="${ys(o[1])}" r="1.6" fill="${obsCol}"/>`; });
@@ -559,16 +657,34 @@
     const s = getStation(sid); if (!s) return;
     const hsEff = effectiveHs(sid, s);
     if (kind === 'csv') {
-      const rows = ['lead_h,valid_utc,hs_p10_m,hs_p50_m,hs_p90_m,raw_hs_m,te_s,P_p10_kwm,P_p50_kwm,P_p90_kwm,wspd_ms'];
-      H.forEach((h, i) => rows.push([h, addH(s.t0, h).toISOString(), hsEff[0][i], hsEff[1][i], hsEff[2][i], s.raw_hs ? s.raw_hs[i] : '', s.te[i], s.P[0][i], s.P[1][i], s.P[2][i], s.wspd && s.wspd[i] != null ? s.wspd[i] : ''].join(',')));
-      dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_72h.csv`, rows.join('\n'), 'text/csv');
+      const rows = ['lead_h,valid_utc,hs_p10_m,hs_p50_m,hs_p90_m,hmax_p50_m,hmax_p90_m,raw_hs_m,te_s,dir_deg,hs_sw_m,tp_sw_s,dir_sw_deg,hs_ws_m,tp_ws_s,dir_ws_deg,cross_deg,steepness,curr_ms,curr_dir_deg,curr_steep,P_p10_kwm,P_p50_kwm,P_p90_kwm,wspd_ms'];
+      H.forEach((h, i) => rows.push([
+        h, addH(s.t0, h).toISOString(), hsEff[0][i], hsEff[1][i], hsEff[2][i],
+        s.hmax?.[0]?.[i] ?? '', s.hmax?.[1]?.[i] ?? '',
+        s.raw_hs ? s.raw_hs[i] : '', s.te[i], s.dir?.[i] ?? '',
+        s.hs_sw?.[i] ?? '', s.tp_sw?.[i] ?? '', s.dir_sw?.[i] ?? '',
+        s.hs_ws?.[i] ?? '', s.tp_ws?.[i] ?? '', s.dir_ws?.[i] ?? '',
+        s.cross_deg?.[i] ?? '', s.steepness?.[i] ?? '',
+        s.curr_ms?.[i] ?? '', s.curr_dir?.[i] ?? '', s.curr_steep?.[i] ?? '',
+        s.P[0][i], s.P[1][i], s.P[2][i], s.wspd && s.wspd[i] != null ? s.wspd[i] : '',
+      ].join(',')));
+      EXT_H.forEach((h, ei) => {
+        if (s.ext_hs?.[1]?.[ei] == null) return;
+        rows.push([
+          h, addH(s.t0, h).toISOString(), s.ext_hs[0][ei], s.ext_hs[1][ei], s.ext_hs[2][ei],
+          s.ext_hmax?.[0]?.[ei] ?? '', s.ext_hmax?.[1]?.[ei] ?? '', '', s.ext_te?.[ei] ?? '',
+          '', '', '', '', '', '', '', '', '', '', '', '',
+          s.ext_P?.[0]?.[ei] ?? '', s.ext_P?.[1]?.[ei] ?? '', s.ext_P?.[2]?.[ei] ?? '', s.ext_wspd?.[ei] ?? '',
+        ].join(','));
+      });
+      dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_forecast.csv`, rows.join('\n'), 'text/csv');
     } else {
-      const fc = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: sid, name: s.name, t0: s.t0, variant: s.isVirtual ? 'virtual' : (s.variant || 'buoy'), hours: H, hs: hsEff, te: s.te, P: s.P, wspd: s.wspd || null, local_cal_scale: calScales[sid] ? calScales[sid].scale : 1.0 } }] };
-      dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_72h.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
+      const fc = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: sid, name: s.name, t0: s.t0, variant: s.isVirtual ? 'virtual' : (s.variant || 'buoy'), hours: H, ext_hours: EXT_H, hs: hsEff, hmax: s.hmax || null, te: s.te, dir: s.dir || null, hs_sw: s.hs_sw || null, hs_ws: s.hs_ws || null, cross_deg: s.cross_deg || null, curr_ms: s.curr_ms || null, curr_steep: s.curr_steep || null, ext_hs: s.ext_hs || null, P: s.P, wspd: s.wspd || null, local_cal_scale: calScales[sid] ? calScales[sid].scale : 1.0 } }] };
+      dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_forecast.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
     }
   }
   const hasDevices = DATA.devices && DATA.device_grid && Object.keys(DATA.devices).length > 0;
-  let win = { a: 1, b: 24, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', cw: 10, eff: 0.3, hsLim: 2.0, teLim: 0, wspdLim: 0, minH: 6 };
+  let win = { a: 1, b: 72, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', vessel: 'custom', cw: 10, eff: 0.3, hsLim: 2.0, teLim: 0, wspdLim: 0, hmaxLim: 0, crossLim: 0, currLim: 0, minH: 6 };
   function openDrawer(sid) {
     selected = sid;
     if (sid !== 'v:custom' && virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
@@ -580,15 +696,39 @@
     const rawW = ranked.map(r => 1 / Math.pow(Math.max(r.d, 5), 1.5));
     const sumW = rawW.reduce((a, b) => a + b, 0);
     const w = rawW.map(v => v / sumW);
-    const hs = [0, 1, 2].map(q => H.map((_, i) => +ranked.reduce((t, r, k) => t + w[k] * r.s.hs[q][i], 0).toFixed(2)));
-    const P = [0, 1, 2].map(q => H.map((_, i) => +ranked.reduce((t, r, k) => t + w[k] * r.s.P[q][i], 0).toFixed(1)));
-    const te = H.map((_, i) => +ranked.reduce((t, r, k) => t + w[k] * r.s.te[i], 0).toFixed(2));
-    const raw_hs = H.map((_, i) => ranked[0].s.raw_hs ? +ranked.reduce((t, r, k) => t + w[k] * (r.s.raw_hs[i] ?? r.s.hs[1][i]), 0).toFixed(2) : hs[1][i]);
-    const wspd = H.map((_, i) => ranked[0].s.wspd ? +ranked.reduce((t, r, k) => t + w[k] * (r.s.wspd?.[i] ?? 0), 0).toFixed(1) : null);
+    const wSum = (getter, len, dec = 2) => Array.from({ length: len }, (_, i) => {
+      let tot = 0, ws = 0;
+      ranked.forEach((r, k) => { const v = getter(r.s, i); if (v != null && !isNaN(v)) { tot += w[k] * v; ws += w[k]; } });
+      return ws > 0 ? +(tot / ws).toFixed(dec) : null;
+    });
+    const hs = [0, 1, 2].map(q => wSum((s, i) => s.hs[q][i], N, 2));
+    const P = [0, 1, 2].map(q => wSum((s, i) => s.P[q][i], N, 1));
+    const te = wSum((s, i) => s.te[i], N, 2);
+    const raw_hs = wSum((s, i) => s.raw_hs?.[i] ?? s.hs[1][i], N, 2);
+    const wspd = wSum((s, i) => s.wspd?.[i], N, 1);
+    const dir = wSum((s, i) => s.dir?.[i], N, 0);
+    const hs_sw = wSum((s, i) => s.hs_sw?.[i], N, 2);
+    const tp_sw = wSum((s, i) => s.tp_sw?.[i], N, 1);
+    const dir_sw = wSum((s, i) => s.dir_sw?.[i], N, 0);
+    const hs_ws = wSum((s, i) => s.hs_ws?.[i], N, 2);
+    const tp_ws = wSum((s, i) => s.tp_ws?.[i], N, 1);
+    const dir_ws = wSum((s, i) => s.dir_ws?.[i], N, 0);
+    const cross_deg = wSum((s, i) => s.cross_deg?.[i], N, 0);
+    const hmax = [0, 1].map(q => wSum((s, i) => s.hmax?.[q]?.[i], N, 2));
+    const steepness = wSum((s, i) => s.steepness?.[i], N, 4);
+    const curr_ms = wSum((s, i) => s.curr_ms?.[i], N, 2);
+    const curr_dir = wSum((s, i) => s.curr_dir?.[i], N, 0);
+    const curr_steep = wSum((s, i) => s.curr_steep?.[i], N, 2);
+    const extLen = EXT_H.length;
+    const ext_hs = extLen ? [0, 1, 2].map(q => wSum((s, i) => s.ext_hs?.[q]?.[i], extLen, 2)) : null;
+    const ext_te = extLen ? wSum((s, i) => s.ext_te?.[i], extLen, 2) : null;
+    const ext_P = extLen ? [0, 1, 2].map(q => wSum((s, i) => s.ext_P?.[q]?.[i], extLen, 1)) : null;
+    const ext_wspd = extLen ? wSum((s, i) => s.ext_wspd?.[i], extLen, 1) : null;
+    const ext_hmax = extLen ? [0, 1].map(q => wSum((s, i) => s.ext_hmax?.[q]?.[i], extLen, 2)) : null;
     const hs_p95 = +ranked.reduce((t, r, k) => t + w[k] * (r.s.hs_p95 || 3.5), 0).toFixed(2);
     const hs_p99 = +ranked.reduce((t, r, k) => t + w[k] * (r.s.hs_p99 || 5.0), 0).toFixed(2);
     const P_mean = +ranked.reduce((t, r, k) => t + w[k] * (r.s.P_mean || 20), 0).toFixed(1);
-    return { ranked, w, hs, P, te, raw_hs, wspd, hs_p95, hs_p99, P_mean };
+    return { ranked, w, hs, P, te, raw_hs, wspd, dir, hs_sw, tp_sw, dir_sw, hs_ws, tp_ws, dir_ws, cross_deg, hmax, steepness, curr_ms, curr_dir, curr_steep, ext_hs, ext_te, ext_P, ext_wspd, ext_hmax, hs_p95, hs_p99, P_mean };
   }
   async function openVirtualAt(lat, lon, customLabel) {
     if (isOnLand(lat, lon)) {
@@ -616,6 +756,10 @@
       lat, lon, t0: baseT0, isVirtual: true, use: 'mre', obs_available: false,
       fc_model: (isReplay ? 'Offline IDW blend: ' : 'IDW blend: ') + refNames,
       hs: idw.hs, P: idw.P, te: idw.te, raw_hs: idw.raw_hs, wspd: idw.wspd,
+      dir: idw.dir, hs_sw: idw.hs_sw, tp_sw: idw.tp_sw, dir_sw: idw.dir_sw,
+      hs_ws: idw.hs_ws, tp_ws: idw.tp_ws, dir_ws: idw.dir_ws, cross_deg: idw.cross_deg,
+      hmax: idw.hmax, steepness: idw.steepness, curr_ms: idw.curr_ms, curr_dir: idw.curr_dir, curr_steep: idw.curr_steep,
+      ext_hs: idw.ext_hs, ext_te: idw.ext_te, ext_P: idw.ext_P, ext_wspd: idw.ext_wspd, ext_hmax: idw.ext_hmax,
       hs_p95: idw.hs_p95, hs_p99: idw.hs_p99, P_mean: idw.P_mean,
     };
     virtualStations['v:custom'] = baseV;
@@ -634,20 +778,10 @@
         }
         if (rApi.ok) {
           const srv = await rApi.json();
-          virtualStations['v:custom'] = Object.assign({}, baseV, {
+          virtualStations['v:custom'] = Object.assign({}, baseV, srv, {
             name: customLabel || srv.name || baseV.name,
             t0: srv.t0 || baseT0,
-            depth: srv.depth,
-            dist_shore_km: srv.dist_shore_km,
-            open_sectors: srv.open_sectors,
-            validation_tier: srv.validation_tier,
-            model_region: srv.model_region,
             fc_model: srv.fc_model || `Server 10-Basin HGB (${srv.model_region || 'v2'})`,
-            hs: srv.hs || idw.hs,
-            P: srv.P || idw.P,
-            te: srv.te || idw.te,
-            raw_hs: srv.raw_hs || idw.raw_hs,
-            wspd: srv.wspd || idw.wspd,
           });
           if (selected === 'v:custom') refresh();
           return;
@@ -701,20 +835,41 @@
   }
   function gaugeChart(gid) {
     const g = gauges[gid], wlo = rel(g.wl_hist, g.t0), wlf = rel(g.wl_future, g.t0), th = g.thresholds;
-    const ser = [{ y: g.twl[1], c: '#2dd4bf' }, { y: g.tide, c: '#94a3b8', dash: '4 3', wd: 1.2 }];
+    const twlLo = H.map((_, i) => gaugeTwlAt(g, 0, i)), twlMd = H.map((_, i) => gaugeTwlAt(g, 1, i)), twlHi = H.map((_, i) => gaugeTwlAt(g, 2, i));
+    const ser = [{ y: twlMd, c: '#2dd4bf' }, { y: g.tide, c: '#94a3b8', dash: '4 3', wd: 1.2 }];
+    if (gaugeSlope > 0) ser.push({ y: g.twl[1], c: '#64748b', dash: '2 2', wd: 1.0 });
     if (g.stofs_twl) ser.push({ y: g.stofs_twl, c: '#fb923c', dash: '3 3', wd: 1.4 });
     const isProv = g.provisional_thresholds || (g.agency && g.agency !== 'NOAA');
-    return `<div class="section chart"><h3>Total water level at ${g.name} (m above MHHW)</h3>${chart({ series: ser, band: [g.twl[0], g.twl[2], '#2dd4bf'], ymin: Math.min(...g.tide.filter(v => v != null)) - .1,
-      refs: [{ v: th.minor, c: '#facc15', label: 'minor flood' }, { v: th.moderate, c: '#fb923c', label: 'moderate' }], obs: wlo, future: wlf, nowIdx: hi })}
-      <div class="chart-legend"><span><i style="background:#2dd4bf"></i>tide + AI surge</span><span><i style="background:#94a3b8"></i>astronomical tide</span>${g.stofs_twl ? '<span><i style="background:#fb923c"></i>NOAA STOFS-2D</span>' : ''}<span>● observed</span></div>${isProv ? '<p class="note">Provisional flood thresholds (NOAA Sweet et al. 2018 scaling applied to local great diurnal tide range). Verify against local national harbor/authority flood levels.</p>' : ''}</div>`;
+    const slopeCtrl = `<div class="window" style="margin-bottom:8px"><label class="span2">Foreshore Slope β<sub>f</sub> (Stockdon 2006 R<sub>2%</sub> Wave Runup)
+      <select id="gSlopeSel">
+        <option value="0"${gaugeSlope === 0 ? ' selected' : ''}>0.00 Harbor / Protected Basin (Tide + AI Surge only)</option>
+        <option value="0.02"${Math.abs(gaugeSlope - 0.02) < 1e-4 ? ' selected' : ''}>0.02 Gentle Sandy Beach (+Wave Setup &amp; R2% Runup)</option>
+        <option value="0.05"${Math.abs(gaugeSlope - 0.05) < 1e-4 ? ' selected' : ''}>0.05 Moderate Exposed Coast (+Wave Setup &amp; R2% Runup)</option>
+        <option value="0.1"${Math.abs(gaugeSlope - 0.1) < 1e-4 ? ' selected' : ''}>0.10 Steep Cobble / Riprap Revetment (+R2% Overtopping)</option>
+      </select></label></div>`;
+    const curI = Math.min(hi, N - 1);
+    const r2Val = gaugeSlope > 0 && g.wave_hs?.[curI] != null ? stockdonRunup(g.wave_hs[curI], g.wave_tp?.[curI] || 8, gaugeSlope) : 0;
+    return `<div class="section chart"><h3>Total water level at ${g.name} (m above MHHW)${gaugeSlope > 0 ? ` · R2% +${r2Val.toFixed(2)}m` : ''}</h3>${slopeCtrl}${chart({ series: ser, band: [twlLo, twlHi, '#2dd4bf'], ymin: Math.min(...g.tide.filter(v => v != null)) - .1,
+      refs: [{ v: th.minor, c: '#facc15', label: 'minor flood' }, { v: th.moderate, c: '#fb923c', label: 'moderate' }], obs: wlo, future: wlf, nowIdx: Math.min(hi, N - 1) })}
+      <div class="chart-legend"><span><i style="background:#2dd4bf"></i>${gaugeSlope > 0 ? 'tide + surge + R2% runup' : 'tide + AI surge'}</span><span><i style="background:#94a3b8"></i>astronomical tide</span>${g.stofs_twl ? '<span><i style="background:#fb923c"></i>NOAA STOFS-2D</span>' : ''}<span>● observed</span></div>${isProv ? '<p class="note">Provisional flood thresholds (NOAA Sweet et al. 2018 scaling applied to local great diurnal tide range). Verify against local national harbor/authority flood levels.</p>' : ''}</div>`;
+  }
+  let watchlist = [];
+  try { watchlist = JSON.parse(localStorage.getItem('wave_watchlist_v1') || '[]') || []; } catch (_) { watchlist = []; }
+  function syncWatchlistBadge() {
+    if ($('wlBtn')) $('wlBtn').textContent = `★ Watchlist (${watchlist.length})`;
+  }
+  function saveWatchlist() {
+    try { localStorage.setItem('wave_watchlist_v1', JSON.stringify(watchlist)); } catch (_) {}
+    syncWatchlistBadge();
   }
   function renderGauge(gid) {
-    const g = gauges[gid], w = floodAt(gid, hi);
+    const g = gauges[gid], curI = Math.min(hi, N - 1), w = floodAt(gid, curI);
     $('detail').innerHTML = `<div class="d-head"><h2>${g.name}</h2><div class="meta">${gaugeAgencyName(g)} tide gauge ${gid}${g.region ? ` · ${g.region}` : ''} · forecast from ${fmtT(new Date(g.t0))}</div>
       <div class="chips"><span class="chip">Municipal</span><span class="chip">${isReplay ? 'waves from ERA5 point (no live buoy)' : 'waves from live forecast grid (tide gauge)'}</span></div>
       <div class="exp-row"><button class="exp-btn" id="gPrintBtn" type="button">Print EOC Brief</button></div></div>
-      <div class="status" style="background:${LVL[w.lvl].c}22;border:1px solid ${LVL[w.lvl].c}66"><span class="dot" style="background:${LVL[w.lvl].c}"></span><div>${LVL[w.lvl].t} at T+${H[hi]} h<small>${w.r.join('<br>') || 'Water level below flood thresholds.'}</small></div></div>` + gaugeChart(gid);
+      <div class="status" style="background:${LVL[w.lvl].c}22;border:1px solid ${LVL[w.lvl].c}66"><span class="dot" style="background:${LVL[w.lvl].c}"></span><div>${LVL[w.lvl].t} at T+${H[curI]} h<small>${w.r.join('<br>') || 'Water level below flood thresholds.'}</small></div></div>` + gaugeChart(gid);
     if ($('gPrintBtn')) $('gPrintBtn').onclick = () => window.print();
+    if ($('gSlopeSel')) $('gSlopeSel').onchange = (e) => { gaugeSlope = +e.target.value; refresh(); };
   }
   function renderDetail(sid) {
     const s = getStation(sid), gids = gaugeOf[sid] || [];
@@ -776,9 +931,12 @@
       : isAltVal
       ? '<span class="chip" style="border-color:rgba(56,189,248,.45);color:#38bdf8;background:rgba(56,189,248,.12)">✓ Satellite-Validated (IMOS)</span>'
       : '<span class="chip" style="border-color:rgba(52,211,153,.4);color:#34d399;background:rgba(52,211,153,.1)">✓ Buoy-Validated</span>';
-    let html = `<div class="d-head"><h2>${s.name}</h2><div class="meta">${titleMeta}</div>
+    const hArrNow = activeH();
+    const leadNow = hArrNow[Math.min(hi, hArrNow.length - 1)] || 1;
+    const isPinned = watchlist.some(x => x.id === sid);
+    let html = `<div class="d-head"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${s.name}</h2><button class="exp-btn" id="pinStnBtn" type="button" style="white-space:nowrap;flex:none">${isPinned ? '★ Pinned' : '☆ Pin'}</button></div><div class="meta">${titleMeta}</div>
       <div class="chips">${s.isVirtual ? '<span class="chip">Virtual Buoy (obs-free)</span>' : (s.use || '').split('_').filter(Boolean).map(u => `<span class="chip">${{ mre: 'Wave energy site', municipal: 'Municipal', offshore: 'Offshore ref' }[u] || u}</span>`).join('')}${tierChip}${s.fc_model ? `<span class="chip">${s.fc_model}</span>` : ''}${gids.map(x => `<span class="chip">${gaugeAgencyName(gauges[x])} tide gauge ${gauges[x].name}</span>`).join('')}${!s.isVirtual && s.obs_available === false ? '<span class="chip">no live obs</span>' : ''}</div></div>`;
-    html += `<div class="status" style="background:${LVL[w.lvl].c}22;border:1px solid ${LVL[w.lvl].c}66"><span class="dot" style="background:${LVL[w.lvl].c}"></span><div>${LVL[w.lvl].t} at T+${H[hi]} h<small>${w.r.join('<br>') || 'Conditions within normal range for this site.'}</small></div></div>`;
+    html += `<div class="status" style="background:${LVL[w.lvl].c}22;border:1px solid ${LVL[w.lvl].c}66"><span class="dot" style="background:${LVL[w.lvl].c}"></span><div>${LVL[w.lvl].t} at T+${leadNow} h<small>${w.r.join('<br>') || 'Conditions within normal range for this site.'}</small></div></div>`;
     if (s.live_obs) {
       const lo = s.live_obs;
       const parts = [];
@@ -790,77 +948,141 @@
       if (lo.wtmp != null) parts.push(`SST ${lo.wtmp.toFixed(1)}°C${lo.atmp != null ? ` · Air ${lo.atmp.toFixed(1)}°C` : ''}`);
       if (parts.length) html += `<div class="chips" style="margin-top:6px"><span class="chip" style="border-color:rgba(56,189,248,.35)">Sensor @ ${fmtT(new Date(lo.t))}: ${parts.join(' · ')}</span></div>`;
     }
+    const i72 = Math.min(hi, N - 1);
+    const hm50 = stVal(s, 'hmax', 0, hi), hm90 = stVal(s, 'hmax', 1, hi);
+    const swH = s.hs_sw?.[i72], wsH = s.hs_ws?.[i72], crD = s.cross_deg?.[i72];
+    const stpV = s.steepness?.[i72], cuV = s.curr_ms?.[i72], cuD = s.curr_dir?.[i72], cuMult = s.curr_steep?.[i72];
+    const isCrossWarn = hi < N && crD != null && swH != null && wsH != null && swH >= 0.8 && wsH >= 0.6 && crD >= 45;
+    if (hm50 != null || swH != null || cuV != null) {
+      html += `<div class="stats" style="margin-top:10px">
+        ${swH != null ? `<div class="stat"><div class="k">Swell vs. Wind-Sea (T+${H[i72]}h)</div><div class="v" style="font-size:0.96rem">${swH.toFixed(1)}m@${s.tp_sw?.[i72]?.toFixed(0) ?? '–'}s (${s.dir_sw?.[i72] ?? '–'}°) <small>vs</small> ${wsH?.toFixed(1) ?? '–'}m@${s.tp_ws?.[i72]?.toFixed(0) ?? '–'}s (${s.dir_ws?.[i72] ?? '–'}°)</div><div class="k">Cross-sea Δ ${crD != null ? crD + '°' : '–'}${isCrossWarn ? ' <span class="risk-badge" style="background:rgba(251,146,60,.2);color:#fb923c">CROSS-SEA</span>' : ''}</div></div>` : ''}
+        ${hm50 != null ? `<div class="stat"><div class="k">Max Wave H<sub>max</sub> (Forristall)</div><div class="v">${hm50.toFixed(1)} <small>m (P90 ${hm90?.toFixed(1) ?? '–'}m)</small></div><div class="k">Steepness s<sub>e</sub> ${stpV != null ? stpV.toFixed(3) : '–'}${stpV != null && stpV >= 0.045 ? ' <span class="risk-badge" style="background:rgba(239,68,68,.2);color:#ef4444">STEEP</span>' : ''}</div></div>` : ''}
+        ${cuV != null ? `<div class="stat"><div class="k">Surface Current (${s.curr_src === 'cmems_om' ? 'CMEMS' : 'Ekman'})</div><div class="v">${cuV.toFixed(2)} <small>m/s @ ${cuD ?? '–'}°</small></div><div class="k">Wave-current steepening ×${cuMult != null ? cuMult.toFixed(2) : '1.00'}${cuMult != null && cuMult >= 1.15 ? ' <span class="risk-badge" style="background:rgba(250,204,21,.2);color:#facc15">OPPOSING</span>' : ''}</div></div>` : ''}
+      </div>`;
+    }
     const obs = rel(s.obs_hist, s.t0), fut = rel(s.obs_future, s.t0);
     const hsEff = effectiveHs(sid, s);
     const calInfo = calScales[sid];
-    html += `<div class="section chart"><h3>Significant wave height (m)${calInfo ? ` · <span style="color:var(--accent)">Cal ×${calInfo.scale.toFixed(2)}</span>` : ''}</h3>${chart({ series: [{ y: hsEff[1], c: '#38bdf8' }].concat(s.raw_hs ? [{ y: s.raw_hs, c: '#94a3b8', dash: '4 3', wd: 1.3 }] : []), band: [hsEff[0], hsEff[2], '#38bdf8'],
-      refs: s.hs_p95 != null ? [{ v: s.hs_p95, c: '#facc15', label: 'P95 local' }, { v: s.hs_p99, c: '#fb923c', label: 'P99' }] : [], obs, future: fut, t0: s.t0, nowIdx: hi })}
-      <div class="chart-legend"><span><i style="background:#38bdf8"></i>AI median</span><span><i style="background:#38bdf8;opacity:.4;height:8px"></i>P10–P90</span><span><i style="background:#94a3b8"></i>Model raw</span><span>● observed${fut.length ? ' · ○ verifying obs' : ''}</span></div></div>`;
+    const show10d = hzMode === '240' && EXT_H.length && s.ext_hs?.[1];
+    const hsSeries = [{ y: hsEff[1], c: '#38bdf8' }];
+    if (s.hmax?.[1] && !show10d) hsSeries.push({ y: s.hmax[1], c: '#fbbf24', dash: '2 2', wd: 1.2 });
+    if (s.hs_sw && !show10d) hsSeries.push({ y: s.hs_sw, c: '#a78bfa', wd: 1.2 });
+    if (s.raw_hs && !show10d) hsSeries.push({ y: s.raw_hs, c: '#94a3b8', dash: '4 3', wd: 1.2 });
+    if (show10d) hsSeries.push({ x: [72].concat(EXT_H), y: [hsEff[1][N - 1]].concat(s.ext_hs[1]), c: '#38bdf8', dash: '5 3', wd: 1.8 });
+    html += `<div class="section chart"><h3>Significant wave height (m)${show10d ? ' · 10-Day Mobilization' : ''}${calInfo ? ` · <span style="color:var(--accent)">Cal ×${calInfo.scale.toFixed(2)}</span>` : ''}</h3>${chart({
+      series: hsSeries, band: [hsEff[0], hsEff[2], '#38bdf8'],
+      extBand: show10d ? [s.ext_hs[0], s.ext_hs[2], EXT_H, '#38bdf8'] : null,
+      tmax: show10d ? 240 : 72,
+      refs: s.hs_p95 != null ? [{ v: s.hs_p95, c: '#facc15', label: 'P95 local' }, { v: s.hs_p99, c: '#fb923c', label: 'P99' }] : [], obs, future: fut, t0: s.t0, nowIdx: hi
+    })}
+      <div class="chart-legend"><span><i style="background:#38bdf8"></i>AI median${show10d ? ' (72h + 10d)' : ''}</span><span><i style="background:#38bdf8;opacity:.4;height:8px"></i>P10–P90</span>${!show10d && s.hmax ? '<span><i style="background:#fbbf24"></i>Hmax P90</span><span><i style="background:#a78bfa"></i>Swell</span>' : ''}<span>● obs</span></div></div>`;
     if (mode === 'energy' || (s.use || '').includes('mre') || s.isVirtual) {
-      html += `<div class="section chart"><h3>Wave power (kW/m)</h3>${chart({ series: [{ y: s.P[1], c: '#f472b6' }], band: [s.P[0], s.P[2], '#f472b6'], refs: s.P_mean != null ? [{ v: s.P_mean, c: '#a78bfa', label: 'site mean' }] : [], nowIdx: hi })}
-      <div class="chart-legend"><span><i style="background:#f472b6"></i>median</span><span><i style="background:#f472b6;opacity:.4;height:8px"></i>P10–P90</span><span>Te median ${s.te[hi].toFixed(1)} s at T+${H[hi]} h</span></div></div>`;
+      const pSeries = [{ y: s.P[1], c: '#f472b6' }];
+      if (show10d && s.ext_P?.[1]) pSeries.push({ x: [72].concat(EXT_H), y: [s.P[1][N - 1]].concat(s.ext_P[1]), c: '#f472b6', dash: '5 3', wd: 1.8 });
+      const curTe = stVal(s, 'te', null, hi);
+      html += `<div class="section chart"><h3>Wave power (kW/m)</h3>${chart({ series: pSeries, band: [s.P[0], s.P[2], '#f472b6'], extBand: (show10d && s.ext_P) ? [s.ext_P[0], s.ext_P[2], EXT_H, '#f472b6'] : null, tmax: show10d ? 240 : 72, refs: s.P_mean != null ? [{ v: s.P_mean, c: '#a78bfa', label: 'site mean' }] : [], nowIdx: hi })}
+      <div class="chart-legend"><span><i style="background:#f472b6"></i>median</span><span><i style="background:#f472b6;opacity:.4;height:8px"></i>P10–P90</span><span>Te median ${curTe != null ? curTe.toFixed(1) : '–'} s at T+${leadNow} h</span></div></div>`;
     }
     for (const gid of gids) {
       html += gaugeChart(gid);
     }
-    // planning window & WEC power matrix + multi-constraint O&M weather-window finder
-    const a = Math.max(1, Math.min(72, win.a)), b = Math.max(a, Math.min(72, win.b)), idx = H.map((h, i) => i).filter(i => H[i] >= a && H[i] <= b);
+    // planning window & WEC power matrix + Vessel RAO O&M weather-window finder (supports 72h & 240h)
+    const maxPlanH = (EXT_H.length && s.ext_hs?.[2]) ? 240 : 72;
+    const a = Math.max(1, Math.min(maxPlanH, win.a)), b = Math.max(a, Math.min(maxPlanH, win.b));
+    const stepRows = [];
+    for (let i = 0; i < N; i++) if (H[i] >= a && H[i] <= b) stepRows.push({ h: H[i], dt: 1, hs0: hsEff[0][i], hs1: hsEff[1][i], hs2: hsEff[2][i], P0: s.P[0][i], P1: s.P[1][i], P2: s.P[2][i], te: s.te[i], wspd: s.wspd?.[i], hm90: s.hmax?.[1]?.[i], cross: s.cross_deg?.[i], hsw: s.hs_sw?.[i], hws: s.hs_ws?.[i], curr: s.curr_ms?.[i], idx: i });
+    if (b > 72 && EXT_H.length && s.ext_hs?.[2]) {
+      for (let ei = 0; ei < EXT_H.length; ei++) {
+        const eh = EXT_H[ei];
+        if (eh >= a && eh <= b && s.ext_hs[1][ei] != null) stepRows.push({ h: eh, dt: 6, hs0: s.ext_hs[0][ei], hs1: s.ext_hs[1][ei], hs2: s.ext_hs[2][ei], P0: s.ext_P?.[0]?.[ei] ?? 0, P1: s.ext_P?.[1]?.[ei] ?? 0, P2: s.ext_P?.[2]?.[ei] ?? 0, te: s.ext_te?.[ei] ?? 8, wspd: s.ext_wspd?.[ei], hm90: s.ext_hmax?.[1]?.[ei], cross: null, hsw: null, hws: null, curr: null, idx: N + ei });
+      }
+    }
+    const totPlanH = stepRows.reduce((t, r) => t + r.dt, 0) || 1;
     const sc = calInfo ? calInfo.scale : 1.0;
-    const pEff = sc === 1.0 ? s.P : s.P.map(band => band.map(v => +(v * sc * sc).toFixed(1)));
-    const meanP = idx.reduce((t, i) => t + pEff[1][i], 0) / idx.length;
+    const meanP = stepRows.reduce((t, r) => t + (r.P1 * sc * sc) * r.dt, 0) / totPlanH;
     const useDev = win.dev !== 'custom' && hasDevices && DATA.devices[win.dev];
     let elec = 0, p10 = 0, p90 = 0, meanKw = 0, cfPct = null;
     if (useDev) {
       const dev = DATA.devices[win.dev];
-      const e0 = idx.reduce((t, i) => t + interpPower(dev, hsEff[0][i], s.te[i]), 0) / 1000;
-      const e1 = idx.reduce((t, i) => t + interpPower(dev, hsEff[1][i], s.te[i]), 0) / 1000;
-      const e2 = idx.reduce((t, i) => t + interpPower(dev, hsEff[2][i], s.te[i]), 0) / 1000;
+      const e0 = stepRows.reduce((t, r) => t + interpPower(dev, r.hs0, r.te) * r.dt, 0) / 1000;
+      const e1 = stepRows.reduce((t, r) => t + interpPower(dev, r.hs1, r.te) * r.dt, 0) / 1000;
+      const e2 = stepRows.reduce((t, r) => t + interpPower(dev, r.hs2, r.te) * r.dt, 0) / 1000;
       elec = e1; p10 = Math.min(e0, e1, e2); p90 = Math.max(e0, e1, e2);
-      meanKw = (e1 * 1000) / idx.length;
+      meanKw = (e1 * 1000) / totPlanH;
       cfPct = (meanKw / dev.rated) * 100;
     } else {
-      const eMWh = idx.reduce((t, i) => t + pEff[1][i], 0) / 1000;
+      const eMWh = stepRows.reduce((t, r) => t + (r.P1 * sc * sc) * r.dt, 0) / 1000;
       elec = eMWh * win.cw * win.eff;
-      p10 = idx.reduce((t, i) => t + pEff[0][i], 0) / 1000 * win.cw * win.eff;
-      p90 = idx.reduce((t, i) => t + pEff[2][i], 0) / 1000 * win.cw * win.eff;
+      p10 = stepRows.reduce((t, r) => t + (r.P0 * sc * sc) * r.dt, 0) / 1000 * win.cw * win.eff;
+      p90 = stepRows.reduce((t, r) => t + (r.P2 * sc * sc) * r.dt, 0) / 1000 * win.cw * win.eff;
     }
-    const maxHs = Math.max(...idx.map(i => hsEff[2][i]));
-    const safeAt = (i) => hsEff[2][i] <= win.hsLim && (!win.teLim || s.te[i] <= win.teLim) && (!win.wspdLim || !s.wspd || s.wspd[i] == null || s.wspd[i] <= win.wspdLim);
-    const workable = idx.filter(safeAt).length;
-    let bestRun = null, curStart = null, curLen = 0;
-    for (const i of idx) {
-      if (safeAt(i)) {
-        if (curStart == null) curStart = H[i];
-        curLen++;
-        if (!bestRun || curLen > bestRun.len) bestRun = { a: curStart, b: H[i], len: curLen };
+    const allVessels = Object.assign({}, VESSELS, customVessel ? { custom_csv: customVessel } : {});
+    const vProf = (win.vessel !== 'custom' && allVessels[win.vessel]) ? allVessels[win.vessel] : null;
+    const maxHs = stepRows.length ? Math.max(...stepRows.map(r => r.hs2)) : 0;
+    const evalRowSafe = (r) => {
+      const hsLimHere = vProf ? vesselHsLim(vProf, r.te) : win.hsLim;
+      const wLimHere = win.wspdLim || (vProf ? vProf.max_wspd_ms : 0);
+      const hmLimHere = win.hmaxLim || (vProf ? vProf.max_hmax_m : 0);
+      const crLimHere = win.crossLim || (vProf ? vProf.max_cross_deg : 0);
+      const cuLimHere = win.currLim || (vProf ? vProf.max_curr_ms : 0);
+      if (r.hs2 == null || r.hs2 > hsLimHere) return false;
+      if (win.teLim && r.te > win.teLim) return false;
+      if (wLimHere && r.wspd != null && r.wspd > wLimHere) return false;
+      if (hmLimHere && r.hm90 != null && r.hm90 > hmLimHere) return false;
+      if (crLimHere && r.cross != null && r.hsw != null && r.hws != null && r.hsw >= 0.8 && r.hws >= 0.6 && r.cross >= crLimHere) return false;
+      if (cuLimHere && r.curr != null && r.curr > cuLimHere) return false;
+      return true;
+    };
+    let workable = 0, bestRun = null, curStart = null, curLen = 0;
+    const stripSegs = [];
+    for (const r of stepRows) {
+      const ok = evalRowSafe(r);
+      stripSegs.push(`<i style="flex:${r.dt};background:${ok ? '#34d399' : '#ef4444'}" title="T+${r.h}h: HsP90=${r.hs2?.toFixed(2)}m"></i>`);
+      if (ok) {
+        workable += r.dt;
+        if (curStart == null) curStart = r.dt === 1 ? r.h : Math.max(1, r.h - r.dt + 1);
+        curLen += r.dt;
+        if (!bestRun || curLen > bestRun.len) bestRun = { a: curStart, b: r.h, len: curLen };
       } else { curStart = null; curLen = 0; }
     }
-    const isGo = bestRun && bestRun.len >= Math.max(1, win.minH || 1);
+    const minReqH = Math.max(1, win.minH || 1);
+    const isGo = bestRun && bestRun.len >= minReqH;
     const runCol = isGo ? '#34d399' : (bestRun ? '#facc15' : '#ef4444');
     const runText = bestRun ? `T+${bestRun.a}h – T+${bestRun.b}h (${bestRun.len} h)` : `No safe window`;
-    const maxLvl = Math.max(...idx.map(i => warnAt(sid, i).lvl));
+    const maxLvl = stepRows.length ? Math.max(...stepRows.map(r => warnAt(sid, r.idx).lvl)) : 0;
     const devOpts = (hasDevices ? Object.entries(DATA.devices).map(([k, d]) => `<option value="${k}"${win.dev === k ? ' selected' : ''}>${d.label}</option>`).join('') : '')
       + `<option value="custom"${!useDev ? ' selected' : ''}>Custom capture width &amp; efficiency</option>`;
-    html += `<div class="section"><h3>Assess a planning window</h3><div class="window">
+    const vesOpts = `<option value="custom"${!vProf ? ' selected' : ''}>Scalar limits (custom thresholds below)</option>`
+      + Object.entries(allVessels).map(([k, v]) => `<option value="${k}"${win.vessel === k ? ' selected' : ''}>${v.label}</option>`).join('');
+    html += `<div class="section"><h3>Assess a planning window &amp; Vessel RAO</h3><div class="window">
+      <label class="span2">Vessel Class / RAO Envelope<select id="wves">${vesOpts}</select></label>
       <label class="span2">WEC Device / Method<select id="wdev">${devOpts}</select></label>
-      <label>From T+ (h)<input type="number" id="wa" min="1" max="72" value="${a}"></label><label>To T+ (h)<input type="number" id="wb" min="1" max="72" value="${b}"></label>
+      <label>From T+ (h)<input type="number" id="wa" min="1" max="${maxPlanH}" value="${a}"></label><label>To T+ (h)<input type="number" id="wb" min="1" max="${maxPlanH}" value="${b}"></label>
       ${!useDev ? `<label>Device capture width (m)<input type="number" id="wcw" min="0" step="1" value="${win.cw}"></label><label>Wave-to-wire efficiency<input type="number" id="weff" min="0" max="1" step="0.05" value="${win.eff}"></label>` : ''}
-      <label>Operating limit Hs (m)<input type="number" id="whs" min="0" step="0.1" value="${win.hsLim}"></label>
+      ${!vProf ? `<label>Operating limit Hs (m)<input type="number" id="whs" min="0" step="0.1" value="${win.hsLim}"></label>` : ''}
       <label>Max period Te (s, 0=off)<input type="number" id="wte" min="0" max="25" step="0.5" value="${win.teLim}"></label>
       <label>Max wind (m/s, 0=off)<input type="number" id="wwind" min="0" max="40" step="0.5" value="${win.wspdLim}"></label>
-      <label>Min contiguous hours (h)<input type="number" id="wmin" min="1" max="72" step="1" value="${win.minH}"></label></div>
-      <div class="win-box" style="border-color:${runCol}55"><span>Longest safe O&amp;M window</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'GO' : 'NO-GO'}</span></span></div>
+      <label>Min contiguous hours (h)<input type="number" id="wmin" min="1" max="240" step="1" value="${win.minH}"></label></div>
+      <div class="win-box" style="border-color:${runCol}55"><span>${vProf ? `${vProf.short || vProf.label} RAO` : 'Longest safe O&amp;M window'}</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'GO' : 'NO-GO'}</span></span></div>
+      <div class="go-strip" title="Green=GO hours, Red=NO-GO hours across T+${a}h..T+${b}h">${stripSegs.join('')}</div>
       <div class="stats">
         <div class="stat"><div class="k">${useDev ? 'Mean electric output' : 'Mean wave power'}</div><div class="v">${useDev ? `${meanKw.toFixed(1)} <small>kW (${cfPct.toFixed(0)}% CF)</small>` : `${meanP.toFixed(1)} <small>kW/m</small>`}</div>${useDev ? `<div class="k">Wave flux ${meanP.toFixed(1)} kW/m</div>` : ''}</div>
         <div class="stat"><div class="k">Device energy (P10–P90)</div><div class="v">${elec.toFixed(2)} <small>MWh</small></div><div class="k">${p10.toFixed(2)} – ${p90.toFixed(2)} MWh</div></div>
-        <div class="stat"><div class="k">Workable hours (P90 Hs, Te &amp; wind)</div><div class="v">${workable}<small> / ${idx.length}</small></div></div>
+        <div class="stat"><div class="k">Workable hours (${vProf ? '2D RAO' : 'P90 limits'})</div><div class="v">${workable}<small> / ${totPlanH} h</small></div></div>
         <div class="stat"><div class="k">Peak Hs (P90) · worst warning</div><div class="v">${maxHs.toFixed(1)} <small>m</small> · <span style="color:${LVL[maxLvl].c}">${LVL[maxLvl].t}</span></div></div>
       </div>
       ${calInfo ? `<div class="win-box"><span>Private buoy cal (n=${calInfo.n})</span><span><b>×${calInfo.scale.toFixed(2)}</b> <small>(RMSE ${calInfo.beforeRmse.toFixed(2)}→${calInfo.afterRmse.toFixed(2)} m)</small> <button class="exp-btn" id="clrCalBtn" type="button" style="padding:2px 6px;margin-left:4px">Reset</button></span></div>` : ''}
-      <div class="exp-row"><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button></div>
-      <p class="note">${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories.` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official NWS/NTWC/ECCC warnings.</p></div>`;
+      <div class="exp-row"><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
+      <p class="note">${vProf ? `${vProf.notes || ''} ` : ''}${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories.` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official warnings.</p></div>`;
     $('detail').innerHTML = html;
+    if ($('pinStnBtn')) $('pinStnBtn').onclick = () => togglePinStation(sid);
     $('wdev').onchange = (e) => { win.dev = e.target.value; renderDetail(sid); };
+    if ($('wves')) $('wves').onchange = (e) => {
+      win.vessel = e.target.value;
+      const vp = allVessels[win.vessel];
+      if (vp) win.minH = vp.min_window_h || 6;
+      renderDetail(sid);
+    };
     [['wa', 'a'], ['wb', 'b'], ['wcw', 'cw'], ['weff', 'eff'], ['whs', 'hsLim'], ['wte', 'teLim'], ['wwind', 'wspdLim'], ['wmin', 'minH']].forEach(([id, k]) => { if ($(id)) $(id).onchange = (e) => { win[k] = +e.target.value; renderDetail(sid); }; });
     if ($('expCsvBtn')) $('expCsvBtn').onclick = () => exportStation(sid, 'csv');
     if ($('expGeoBtn')) $('expGeoBtn').onclick = () => exportStation(sid, 'geojson');
@@ -875,7 +1097,152 @@
         finally { e.target.value = ''; }
       };
     }
+    if ($('vesCsvBtn') && $('vesCsvIn')) {
+      $('vesCsvBtn').onclick = () => $('vesCsvIn').click();
+      $('vesCsvIn').onchange = async (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        try {
+          const lines = (await f.text()).trim().split(/\r?\n/).filter(l => l && !l.startsWith('#'));
+          const pts = [];
+          lines.forEach((ln, idx) => {
+            const p = ln.split(',').map(x => +x.trim());
+            if (idx === 0 && (!isFinite(p[0]) || !isFinite(p[1]))) return;
+            if (p.length >= 2 && isFinite(p[0]) && isFinite(p[1]) && p[0] > 0 && p[1] > 0) pts.push([p[0], p[1]]);
+          });
+          if (pts.length < 2) throw new Error('Need >= 2 rows of tp_s,hs_limit_m');
+          pts.sort((x, y) => x[0] - y[0]);
+          const shortN = f.name.replace(/\.csv$/i, '').slice(0, 22);
+          customVessel = { id: 'custom_csv', label: `${shortN} (RAO CSV)`, short: shortN, tp_grid_s: pts.map(p => p[0]), hs_limit_m: pts.map(p => p[1]), max_hmax_m: 0, max_wspd_ms: 0, max_cross_deg: 55, max_curr_ms: 0, min_window_h: win.minH, notes: `Custom RAO curve uploaded from ${f.name}.` };
+          win.vessel = 'custom_csv'; renderDetail(sid);
+        } catch (err) { alert('Vessel RAO CSV parse failed: ' + err.message); }
+        finally { e.target.value = ''; }
+      };
+    }
   }
+
+  // ---------- Portfolio Watchlist & Alert Rules ----------
+  async function togglePinStation(sid) {
+    const s = getStation(sid); if (!s) return;
+    const idx = watchlist.findIndex(x => x.id === sid);
+    if (idx >= 0) {
+      watchlist.splice(idx, 1);
+      if (apiCfg.live && apiCfg.url) fetch(`${apiCfg.url}/v1/watchlist?id=${encodeURIComponent(sid)}`, { method: 'DELETE', headers: apiCfg.key ? { 'X-API-Key': apiCfg.key } : {} }).catch(() => {});
+    } else {
+      const item = { id: sid, station: stations[sid] ? sid : '', label: s.name, lat: s.lat, lon: s.lon, vessel: (win.vessel !== 'custom' ? win.vessel : 'ctv_24m') };
+      watchlist.push(item);
+      if (apiCfg.live && apiCfg.url) fetch(`${apiCfg.url}/v1/watchlist`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, apiCfg.key ? { 'X-API-Key': apiCfg.key } : {}), body: JSON.stringify(item) }).catch(() => {});
+    }
+    saveWatchlist();
+    if (selected === sid) renderDetail(sid);
+  }
+  function evalWatchItem(item, endH) {
+    let s = item.station && stations[item.station] ? stations[item.station] : getStation(item.id);
+    if (!s && item.lat != null && item.lon != null) {
+      const idw = blendStations(item.lat, item.lon);
+      s = Object.assign({ name: item.label, lat: item.lat, lon: item.lon, isVirtual: true }, idw);
+    }
+    if (!s) return null;
+    const vProf = VESSELS[item.vessel] || VESSELS.ctv_24m || { id: 'ctv_24m', short: '24m CTV', tp_grid_s: [4, 20], hs_limit_m: [2, 1.4], max_wspd_ms: 14, max_hmax_m: 3, max_cross_deg: 55, max_curr_ms: 1.5, min_window_h: 6 };
+    const rows = [];
+    for (let i = 0; i < N; i++) if (H[i] <= endH) rows.push({ h: H[i], dt: 1, hs2: s.hs[2][i], te: s.te[i], w: s.wspd?.[i], hm2: s.hmax?.[1]?.[i], cr: s.cross_deg?.[i], hsw: s.hs_sw?.[i], hws: s.hs_ws?.[i], cu: s.curr_ms?.[i] });
+    if (endH > 72 && EXT_H.length && s.ext_hs?.[2]) {
+      for (let ei = 0; ei < EXT_H.length; ei++) if (EXT_H[ei] <= endH && s.ext_hs[2][ei] != null) rows.push({ h: EXT_H[ei], dt: 6, hs2: s.ext_hs[2][ei], te: s.ext_te?.[ei] ?? 8, w: s.ext_wspd?.[ei], hm2: s.ext_hmax?.[1]?.[ei], cr: null, hsw: null, hws: null, cu: null });
+    }
+    let work = 0, tot = 0, best = null, cs = null, cl = 0, maxHs = 0, maxHm = 0, crossHrs = 0;
+    const segs = [];
+    for (const r of rows) {
+      tot += r.dt;
+      if (r.hs2 != null && r.hs2 > maxHs) maxHs = r.hs2;
+      if (r.hm2 != null && r.hm2 > maxHm) maxHm = r.hm2;
+      if (r.cr != null && r.hsw >= 0.8 && r.hws >= 0.6 && r.cr >= 45) crossHrs += r.dt;
+      const ok = r.hs2 != null && r.hs2 <= vesselHsLim(vProf, r.te)
+        && (!vProf.max_wspd_ms || r.w == null || r.w <= vProf.max_wspd_ms)
+        && (!vProf.max_hmax_m || r.hm2 == null || r.hm2 <= vProf.max_hmax_m)
+        && (!vProf.max_cross_deg || r.cr == null || r.hsw < 0.8 || r.hws < 0.6 || r.cr < vProf.max_cross_deg)
+        && (!vProf.max_curr_ms || r.cu == null || r.cu <= vProf.max_curr_ms);
+      segs.push(`<i style="flex:${r.dt};background:${ok ? '#34d399' : '#ef4444'}"></i>`);
+      if (ok) { work += r.dt; if (cs == null) cs = r.dt === 1 ? r.h : r.h - r.dt + 1; cl += r.dt; if (!best || cl > best.len) best = { a: cs, b: r.h, len: cl }; }
+      else { cs = null; cl = 0; }
+    }
+    const go = best && best.len >= (vProf.min_window_h || 6);
+    return { item, s, vProf, go, work, tot, best, maxHs, maxHm, crossHrs, bar: segs.join('') };
+  }
+  function renderWatchlistModal() {
+    const endH = +($('wlEndH')?.value || 72);
+    const evals = watchlist.map(it => evalWatchItem(it, endH)).filter(Boolean);
+    if (!evals.length) {
+      $('wlBody').innerHTML = '<p class="note">No sites pinned yet. Click <b>☆ Pin</b> inside any buoy drawer, or click <b>Load Sample Global Fleet</b> above.</p>';
+    } else {
+      $('wlBody').innerHTML = `<table class="modal-tbl"><thead><tr><th>Site</th><th>Vessel Class</th><th>Status</th><th>Longest Window</th><th>Workable</th><th>Peak P90 Hs / Hmax</th><th>Cross-Sea</th><th>Timeline</th><th></th></tr></thead><tbody>${evals.map((ev, idx) => `<tr>
+        <td><a href="#" data-wljump="${idx}" style="color:var(--accent);text-decoration:none">${ev.item.label || ev.s.name}</a></td>
+        <td><select data-wlves="${idx}" style="background:var(--ctrl-bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:.78rem">${Object.entries(VESSELS).map(([vk, vv]) => `<option value="${vk}"${ev.item.vessel === vk ? ' selected' : ''}>${vv.short || vv.label}</option>`).join('')}</select></td>
+        <td><span class="go-pill" style="background:${ev.go ? '#34d39922' : '#ef444422'};color:${ev.go ? '#34d399' : '#ef4444'};border:1px solid ${ev.go ? '#34d39955' : '#ef444455'}">${ev.go ? 'GO' : 'NO-GO'}</span></td>
+        <td>${ev.best ? `T+${ev.best.a}–${ev.best.b}h (${ev.best.len}h)` : 'None'}</td>
+        <td>${ev.work}/${ev.tot}h</td>
+        <td>${ev.maxHs.toFixed(1)}m / ${ev.maxHm > 0 ? ev.maxHm.toFixed(1) + 'm' : '–'}</td>
+        <td>${ev.crossHrs > 0 ? `<span style="color:#fb923c">${ev.crossHrs}h</span>` : '0h'}</td>
+        <td><div class="wl-bar">${ev.bar}</div></td>
+        <td><button class="exp-btn" data-wldel="${idx}" type="button" style="padding:2px 6px">×</button></td>
+      </tr>`).join('')}</tbody></table>`;
+      $('wlBody').querySelectorAll('[data-wljump]').forEach(a => {
+        a.onclick = (e) => {
+          e.preventDefault();
+          const it = evals[+a.dataset.wljump].item;
+          $('watchlistModal').hidden = true;
+          if (stations[it.station]) { map.setView([it.lat, it.lon], 7); openDrawer(it.station); }
+          else if (virtualStations[it.id]) { map.setView([it.lat, it.lon], 7); openDrawer(it.id); }
+          else { map.setView([it.lat, it.lon], 7); openVirtualAt(it.lat, it.lon, it.label); }
+        };
+      });
+      $('wlBody').querySelectorAll('[data-wlves]').forEach(sel => {
+        sel.onchange = () => { watchlist[+sel.dataset.wlves].vessel = sel.value; saveWatchlist(); renderWatchlistModal(); };
+      });
+      $('wlBody').querySelectorAll('[data-wldel]').forEach(btn => {
+        btn.onclick = () => { watchlist.splice(+btn.dataset.wldel, 1); saveWatchlist(); renderWatchlistModal(); if (selected) renderDetail(selected); };
+      });
+    }
+    const triggers = [];
+    evals.forEach(ev => {
+      if (!ev.go) triggers.push(`${ev.item.label}: NO-GO for ${ev.vProf.short || ev.vProf.id} (Peak P90 Hs ${ev.maxHs.toFixed(1)}m)`);
+      if (ev.crossHrs >= 3) triggers.push(`${ev.item.label}: Cross-sea hazard (${ev.crossHrs} h ≥ 45° crossing)`);
+      if (ev.maxHm >= 5.0) triggers.push(`${ev.item.label}: Rogue/max wave alert (P90 Hmax ${ev.maxHm.toFixed(1)}m)`);
+    });
+    Object.entries(gauges).slice(0, 44).forEach(([gid, g]) => {
+      const arr = ((g.twl_open ? g.twl_open[2] : g.twl[2]) || []).filter(v => v != null);
+      const m = arr.length ? Math.max(...arr) : -Infinity;
+      if (g.thresholds?.minor != null && m > g.thresholds.minor) triggers.push(`Gauge ${g.name}: Open-coast P90 TWL+R2% (${m.toFixed(2)}m) > minor flood (${g.thresholds.minor.toFixed(2)}m)`);
+    });
+    $('wlAlertBody').innerHTML = triggers.length
+      ? `<ul style="padding-left:18px;font-size:.86rem;line-height:1.55;margin-top:6px">${triggers.slice(0, 12).map(t => `<li>${t}</li>`).join('')}</ul>`
+      : '<p class="note">No threshold breaches across watchlist &amp; tide gauges.</p>';
+  }
+  syncWatchlistBadge();
+  if ($('wlBtn')) $('wlBtn').onclick = () => { renderWatchlistModal(); $('watchlistModal').hidden = false; };
+  if ($('wlClose')) $('wlClose').onclick = () => { $('watchlistModal').hidden = true; };
+  if ($('watchlistModal')) $('watchlistModal').onclick = (e) => { if (e.target === $('watchlistModal')) $('watchlistModal').hidden = true; };
+  if ($('wlEndH')) $('wlEndH').onchange = renderWatchlistModal;
+  if ($('wlClearBtn')) $('wlClearBtn').onclick = () => { watchlist = []; saveWatchlist(); renderWatchlistModal(); if (selected) renderDetail(selected); };
+  if ($('wlSampleBtn')) $('wlSampleBtn').onclick = () => {
+    const picks = [
+      { sid: '46027', label: 'Humboldt / Crescent City CA', vessel: 'ctv_24m' },
+      { sid: 'UK_EMEC', label: 'Orkney / EMEC UK', vessel: 'crane_hlv' },
+      { sid: 'IE_AMETS_A', label: 'Belmullet AMETS Ireland', vessel: 'sov_w2w' },
+      { sid: 'AU_IMOS_ALB', label: 'Albany Southern Ocean WA', vessel: 'cable_lay' },
+    ];
+    picks.forEach(p => {
+      const st = stations[p.sid] || Object.values(stations)[0];
+      const key = stations[p.sid] ? p.sid : Object.keys(stations)[0];
+      if (st && !watchlist.some(w => w.id === key)) watchlist.push({ id: key, station: key, label: st.name || p.label, lat: st.lat, lon: st.lon, vessel: p.vessel });
+    });
+    saveWatchlist(); renderWatchlistModal();
+  };
+  if ($('wlCsvBtn')) $('wlCsvBtn').onclick = () => {
+    const endH = +($('wlEndH')?.value || 72);
+    const evals = watchlist.map(it => evalWatchItem(it, endH)).filter(Boolean);
+    const rows = ['id,label,lat,lon,vessel,status,best_start_h,best_end_h,best_len_h,workable_h,peak_hs_p90_m,peak_hmax_p90_m,cross_sea_h'];
+    evals.forEach(ev => rows.push([ev.item.id, `"${ev.item.label}"`, ev.item.lat, ev.item.lon, ev.item.vessel, ev.go ? 'GO' : 'NO-GO', ev.best?.a ?? '', ev.best?.b ?? '', ev.best?.len ?? 0, ev.work, ev.maxHs.toFixed(2), ev.maxHm.toFixed(2), ev.crossHrs].join(',')));
+    dlFile('fleet_watchlist_dispatch.csv', rows.join('\n'), 'text/csv');
+  };
   refresh();
   const hm = window.location.hash.match(/^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
   if (hm) {

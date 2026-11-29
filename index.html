@@ -270,17 +270,17 @@
     <section class="grid">
       <article class="card">
         <div>
-          <div class="card-kicker">Product 1 · Real-Time &amp; Replay Operations</div>
-          <h2>72-Hour Wave &amp; Storm-Surge Forecast</h2>
+          <div class="card-kicker">Product 1 · Real-Time, 10-Day &amp; Fleet Operations</div>
+          <h2>Wave, Surge &amp; Vessel RAO Forecast (72h + 10-Day)</h2>
           <p>
-            Probabilistic P10 / P50 / P90 wave heights, spectral energy period (Te), coastal total water level
-            (tide + atmospheric storm surge), and operational planning tools worldwide.
+            Probabilistic P10 / P50 / P90 wave heights, swell/wind-sea partitions, cross-sea risk, H<sub>max</sub>, surface currents,
+            and coastal total water level (tide + AI surge + Stockdon R<sub>2%</sub> wave runup) worldwide.
           </p>
           <ul>
-            <li><strong>212 buoys (174 live metocean feeds), 44 global tide gauges &amp; 49 hotspots</strong> powered by <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179 intl + 53 NA/DFO 1974–2026 government buoys</strong>, <strong>36 UHSLC/NOAA/DFO tide gauges</strong>, <strong>104 18-mission 1985–2026 IMOS altimetry tiles</strong>, <strong>ERA5/SST (179/179)</strong> &amp; <strong>STOFS-2D</strong>)</li>
-            <li><strong>Global observation-free Virtual Buoys &amp; Live Scorecard:</strong> toggle <em>Virtual Buoy</em> anywhere offshore (blocks inland clicks; upgrades automatically to server-side 10-basin HGB inference via <em>API</em> / Docker) and inspect multi-horizon 1–72h operational accuracy &amp; conformal calibration in <em>Skill</em></li>
-            <li><strong>Joint Wind + Wave + Te O&amp;M scheduler:</strong> RM3/RM5/RM6/PB10 + GO/NO-GO + <em>Calibrate Buoy CSV</em></li>
-            <li><strong>EOC &amp; research workflows:</strong> CSV/GeoJSON export, Print EOC Brief &amp; <em>Skill</em> live scorecard modal</li>
+            <li><strong>212 buoys (174 live metocean feeds), 44 global tide gauges &amp; 49 hotspots</strong> powered by <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179 intl + 53 NA/DFO 1974–2026 government buoys</strong>, <strong>36 UHSLC/NOAA/DFO tide gauges</strong>, <strong>104 IMOS altimetry tiles</strong>, <strong>ERA5/SST</strong> &amp; <strong>STOFS-2D</strong>)</li>
+            <li><strong>10-Day (`240h`) Mobilization &amp; Vessel RAO Dispatch:</strong> switch <em>72h ↔ 10d</em> on the timeline, evaluate 5 vessel RAO curves (24m CTV, SOV W2W, Heavy-Lift Crane, Cable-Lay, ROV) or upload custom vessel CSVs, and manage multi-site alerts in <em>★ Watchlist</em></li>
+            <li><strong>Global observation-free Virtual Buoys &amp; Live Scorecard:</strong> toggle <em>Virtual Buoy</em> anywhere offshore (auto-upgrades via <em>API</em> / Docker) with 100% public-domain NOAA ERDDAP fallback (<code>--source noaa</code>)</li>
+            <li><strong>EOC &amp; Coastal Flooding:</strong> adjustable Stockdon R<sub>2%</sub> foreshore slope, CSV/GeoJSON export, Print EOC Brief &amp; empirical 22-buoy H<sub>max</sub> verification in <em>Skill</em></li>
           </ul>
         </div>
         <div class="actions">
@@ -309,10 +309,10 @@
             multi-decade (1974–2026) anchored Hs,50 extremes, and GEBCO coastal bathymetry.
           </p>
           <ul>
-            <li><strong>15,763 mapped coastal sites</strong> across 15 regions with depth, shore distance, <strong>NOAA + TeleGeography Global Cables (2,391)</strong>, <strong>UNEP-WCMC WDPA Global MPAs</strong> &amp; <strong>AIS</strong> overlays</li>
-            <li><strong>4 Sandia WEC architectures + CSV upload:</strong> RM3, RM5, RM6 &amp; PB10 with IEC TS 62600-101 metrics</li>
-            <li><strong>Project finance &amp; exports:</strong> Federal ITC (%) &amp; tariff ($/kWh) parity + CSV / GeoJSON export</li>
-            <li><strong>Cross-product deep-links:</strong> jump straight into 72h Forecast &amp; Esri Ocean/Satellite views</li>
+            <li><strong>15,763 mapped coastal sites</strong> across 15 regions with Wait-on-Weather (≥12h / ≥24h) persistence, seabed anchor screening, <strong>NOAA + TeleGeography Global Cables (2,391)</strong>, <strong>WDPA Global MPAs</strong> &amp; <strong>AIS</strong></li>
+            <li><strong>Bankable Site Dossier (IEC / DNV):</strong> one-click 50-yr &amp; 100-yr <em>IFORM</em> (T<sub>p</sub>, H<sub>s</sub>) contours, H<sub>s</sub> × T<sub>e</sub> scatter matrix, directional wave rose &amp; P50/P75/P90 AEP waterfall</li>
+            <li><strong>4 Sandia WEC architectures + CSV upload:</strong> RM3, RM5, RM6 &amp; PB10 with Federal ITC &amp; tariff parity</li>
+            <li><strong>Cross-product deep-links &amp; exports:</strong> jump into 72h–10d Forecast, Esri Ocean/Satellite views, PDF/JSON Dossier &amp; CSV/GeoJSON</li>
           </ul>
         </div>
         <div class="actions">

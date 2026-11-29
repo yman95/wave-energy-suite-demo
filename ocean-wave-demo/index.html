@@ -34,7 +34,8 @@
   <div class="top-actions">
     <button class="vbtn alert-pill" id="alertBadge" hidden title="Show active NWS &amp; ECCC coastal hazard alerts"></button>
     <button class="vbtn live-pill" id="livePill" hidden title="Rolling 30-day live operational verification &amp; conformal calibration"></button>
-    <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for a Virtual Buoy 72h forecast">Virtual Buoy</button>
+    <button class="vbtn" id="wlBtn" title="Multi-site fleet portfolio watchlist &amp; dispatch alerts">★ Watchlist (0)</button>
+    <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for a Virtual Buoy 10-day forecast">Virtual Buoy</button>
     <button class="vbtn" id="skillBtn" title="Model verification &amp; benchmark skill scores">Skill</button>
     <a class="nav-link" href="../site-selection/site_atlas.html">Site Atlas ↗</a>
   </div>
@@ -54,6 +55,10 @@
 <section class="panel time-panel">
   <div class="time-row">
     <button id="play" class="icon-btn" aria-label="Play">▶</button>
+    <div class="hz-grp" id="hzToggle" role="group" aria-label="Forecast horizon">
+      <button class="hbtn active" data-hz="72" title="Hourly 1-72h tactical">72h</button>
+      <button class="hbtn" data-hz="240" title="Extended 10-day (240h) mobilization outlook">10d</button>
+    </div>
     <input type="range" id="hour" min="1" max="72" value="1" step="1">
     <div class="time-label"><span id="lead">T+1 h</span><span id="valid"></span></div>
   </div>
@@ -120,6 +125,27 @@
         <button class="legal-accept" id="apiSaveBtn" type="button">Test &amp; Save</button>
         <button class="exp-btn" id="apiClearBtn" type="button">Use Static Fallback</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ovl" id="watchlistModal" hidden role="dialog" aria-modal="true" aria-labelledby="wlTitle">
+  <div class="modal-card" style="width:min(64rem, 100%)">
+    <button class="close" id="wlClose" aria-label="Close">×</button>
+    <h2 id="wlTitle">Fleet Operations Watchlist &amp; Alert Rules</h2>
+    <p class="note">Pin buoys or Virtual Buoys across projects to compare GO/NO-GO dispatch windows, peak P90 H<sub>s</sub> &amp; H<sub>max</sub>, cross-sea risk, and custom threshold alerts side-by-side (synced to <code>/v1/watchlist</code> when connected, or saved locally in static mode).</p>
+    <div class="exp-row" style="margin-top:8px">
+      <button class="exp-btn" id="wlSampleBtn" type="button">Load Sample Global Fleet</button>
+      <button class="exp-btn" id="wlCsvBtn" type="button">Export Fleet CSV</button>
+      <button class="exp-btn" id="wlClearBtn" type="button">Clear All</button>
+      <label class="note" style="margin:0 0 0 auto;display:flex;align-items:center;gap:6px">Horizon
+        <select id="wlEndH"><option value="72" selected>72h Tactical</option><option value="240">10-Day (240h) Mobilization</option></select>
+      </label>
+    </div>
+    <div id="wlBody" style="margin-top:10px"></div>
+    <div class="section">
+      <h3>Active Threshold Alert Triggers (Live Evaluation)</h3>
+      <div id="wlAlertBody"></div>
     </div>
   </div>
 </div>
