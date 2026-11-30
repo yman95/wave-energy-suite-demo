@@ -23,23 +23,27 @@
     <button class="rbtn" data-region="eu">Europe &amp; Atlantic</button>
     <button class="rbtn" data-region="au">Australia &amp; NZ</button>
     <button class="rbtn" data-region="pac">East Asia &amp; Pacific</button>
-    <button class="rbtn" data-region="za">S. Africa</button>
+    <button class="rbtn" data-region="sea">SE Asia &amp; India</button>
+    <button class="rbtn" data-region="za">Africa &amp; IO</button>
     <button class="rbtn" data-region="cl">South America</button>
   </div>
   <nav class="modes" role="tablist">
-    <button class="mode active" data-mode="sea">Sea state</button>
-    <button class="mode" data-mode="energy">Wave energy</button>
+    <button class="mode active" data-mode="energy">Wave energy</button>
+    <button class="mode" data-mode="sea">Sea state</button>
     <button class="mode" data-mode="warn">Coastal warning</button>
   </nav>
   <div class="top-actions">
     <button class="vbtn alert-pill" id="alertBadge" hidden title="Show active NWS &amp; ECCC coastal hazard alerts"></button>
     <button class="vbtn live-pill" id="livePill" hidden title="Rolling 30-day live operational verification &amp; conformal calibration"></button>
     <button class="vbtn" id="wlBtn" title="Multi-site fleet portfolio watchlist &amp; dispatch alerts">★ Watchlist (0)</button>
-    <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for a Virtual Buoy 10-day forecast">Virtual Buoy</button>
+    <button class="vbtn" id="layersBtn" title="Toggle shipping lanes, Indigenous areas, MPAs, submarine cables &amp; AIS">⚖ Layers</button>
+    <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for an AI-simulated Virtual Buoy 10-day forecast">Virtual Buoy</button>
     <button class="vbtn" id="skillBtn" title="Model verification &amp; benchmark skill scores">Skill</button>
     <a class="nav-link" href="../site-selection/site_atlas.html">Site Atlas ↗</a>
   </div>
 </header>
+
+<div class="panel layers-pop" id="layersPop" hidden aria-label="Marine spatial &amp; regulatory layers"></div>
 
 <div class="panel pref-bar" id="prefBar" aria-label="Display preferences">
   <div class="font-grp" role="group" aria-label="Font size">

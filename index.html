@@ -257,6 +257,7 @@
             <button class="fbtn active" type="button" data-font="md" title="Default text">A</button>
             <button class="fbtn" type="button" data-font="lg" title="Large text">A+</button>
           </div>
+          <button class="btn" id="docsBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Open User Manual, Quick Intro Email &amp; Elevator Pitch">📖 Manual &amp; Pitch</button>
           <button class="btn" id="themeBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Toggle light / dark mode">☀ Light</button>
         </div>
       </div>
@@ -277,9 +278,9 @@
             and coastal total water level (tide + AI surge + Stockdon R<sub>2%</sub> wave runup) worldwide.
           </p>
           <ul>
-            <li><strong>212 buoys (174 live metocean feeds), 44 global tide gauges &amp; 49 hotspots</strong> powered by <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179 intl + 53 NA/DFO 1974–2026 government buoys</strong>, <strong>36 UHSLC/NOAA/DFO tide gauges</strong>, <strong>104 IMOS altimetry tiles</strong>, <strong>ERA5/SST</strong> &amp; <strong>STOFS-2D</strong>)</li>
-            <li><strong>10-Day (`240h`) Mobilization &amp; Vessel RAO Dispatch:</strong> switch <em>72h ↔ 10d</em> on the timeline, evaluate 5 vessel RAO curves (24m CTV, SOV W2W, Heavy-Lift Crane, Cable-Lay, ROV) or upload custom vessel CSVs, and manage multi-site alerts in <em>★ Watchlist</em></li>
-            <li><strong>Global observation-free Virtual Buoys &amp; Live Scorecard:</strong> toggle <em>Virtual Buoy</em> anywhere offshore (auto-upgrades via <em>API</em> / Docker) with 100% public-domain NOAA ERDDAP fallback (<code>--source noaa</code>)</li>
+            <li><strong>Global Live Coverage:</strong> <strong>229 buoys (185+ live physical sensors), 44 global tide gauges &amp; 53 offshore hotspots</strong> across <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179+ intl &amp; 53 NA/DFO 1974–2026 buoys</strong>, <strong>36 tide gauges</strong>, <strong>104 IMOS altimetry tiles</strong>, <strong>ERA5/SST</strong> &amp; <strong>STOFS-2D</strong>), opening by default in <strong>Wave Energy (kW/m)</strong> view</li>
+            <li><strong>Political, Indigenous &amp; Maritime Layers (<code>⚖ Layers</code>):</strong> Toggle US NOAA ENC &amp; IMO TSS shipping corridors, coastal First Nations/Tribal FPIC territories, global WDPA/NOAA/CPCAD MPAs, global submarine cables, AIS vessel traffic, and live NWS/ECCC warnings on the forecast map</li>
+            <li><strong>10-Day (<code>240h</code>) Mobilization &amp; Vessel RAO Dispatch:</strong> evaluate 5 vessel RAO curves (24m CTV, SOV W2W, Crane HLV, Cable-Lay, ROV) or custom RAO CSVs, track fleets in <em>★ Watchlist</em>, click anywhere offshore for an <em>AI-simulated Virtual Buoy</em>, and switch <code>--source noaa</code> for 100% public-domain global feeds</li>
             <li><strong>EOC &amp; Coastal Flooding:</strong> adjustable Stockdon R<sub>2%</sub> foreshore slope, CSV/GeoJSON export, Print EOC Brief &amp; empirical 22-buoy H<sub>max</sub> verification in <em>Skill</em></li>
           </ul>
         </div>
@@ -381,6 +382,91 @@
         </table>
       </div>
     </section>
+
+    <!-- AUTO_DOCS_START -->
+    <section class="panel" id="docsSection" style="margin-top:22px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <h3 style="margin:0 0 4px">Documentation, Quick Email Intro &amp; Elevator Pitch</h3>
+          <p class="sub" style="margin:0">Auto-synced 2026-11-30 04:37 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · 220 Shipping / 620 MPA / 1,180 Indigenous / 2,391 Cable Zones</p>
+        </div>
+        <div class="actions" style="margin:0">
+          <button class="btn" type="button" id="tabBtnUser" data-doc-tab="user" style="padding:6px 11px;font-size:0.84rem">User Guide</button>
+          <button class="btn" type="button" id="tabBtnEmail" data-doc-tab="email" style="padding:6px 11px;font-size:0.84rem">Quick Email Intro</button>
+          <button class="btn" type="button" id="tabBtnPitch" data-doc-tab="pitch" style="padding:6px 11px;font-size:0.84rem">Elevator Pitch</button>
+        </div>
+      </div>
+      <div id="docPaneUser" data-doc-pane="user" style="margin-top:14px;font-size:0.9rem;color:var(--list-ink)">
+        <ul><li><b>Wave Energy Default Map:</b> <a href="ocean-wave-demo/index.html" style="color:var(--accent)">Launch Global Map</a> opens in calibrated <b>Wave Energy (kW/m)</b> mode across <b>229 official buoys</b> (181 live physical feeds), <b>44 tide gauges</b>, and <b>53 AI-simulated Virtual Buoy presets</b> (72h hourly + 10-day mobilization).</li><li><b>Real Buoys vs. Virtual Buoys:</b> Solid markers are real government moorings (incl. 10 Taiwan CWA buoys in the South China Sea/Taiwan Strait and 7 WMO PIRATA/RAMA Brazil/West Africa/Indian Ocean moorings). Dashed cyan markers &amp; map crosshair clicks are <b>AI-simulated Virtual Buoys</b> (zero physical buoy in the water) built from GEBCO depth, 36-azimuth shelter &amp; 10-basin HGB models. <i>Why few South America / Africa / SE Asia buoys?</i> Many WMO dots there are seafloor DART tsunami-only pressure sensors, while CSIR/SHOA/PNBOIA/ASEAN lack open API/ERDDAP feeds — so our SA/ZA/IN basins validate on 41-year IMOS satellite altimetry + newly linked CWA/PIRATA/RAMA moorings.</li><li><b>Political, Indigenous &amp; Maritime Layers (<code>⚖ Layers</code>):</b> Toggle <b>220</b> NOAA/IMO shipping lanes, <b>1,180</b> coastal US/Canada Indigenous boundaries (&le;60 km, FPIC flag + global Sea Country notice), <b>620</b> global MPAs, <b>2,391</b> submarine cables, and AIS traffic — screened automatically inside every buoy drawer.</li><li><b>Fleet RAO &amp; IEC/DNV Dossiers:</b> Evaluate 5 Vessel RAO curves (+ custom CSV) in <i>★ Watchlist</i>, adjust Stockdon R<sub>2%</sub> slope, or open <a href="site-selection/site_atlas.html" style="color:var(--teal)">Site Selection Atlas</a> (15,763 coastal sites) to export 50/100-yr IFORM &amp; P50/P75/P90 Bankable Dossiers.</li></ul>
+        <p class="sub" style="margin:8px 0 0">Full repository editions: <span class="mono">docs/USER_MANUAL.md</span> · <span class="mono">technical writing/Wave_Suite_User_Manual.docx</span> · <span class="mono">docs/MODEL_AND_VALIDATION_MANUAL.md</span></p>
+      </div>
+      <div id="docPaneEmail" data-doc-pane="email" hidden style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+          <span class="sub" style="margin:0">Ready-to-send customer &amp; partner intro email (<span class="mono">docs/QUICK_INTRO_EMAIL.md</span>)</span>
+          <button class="btn primary" type="button" id="copyEmailBtn" style="padding:5px 11px;font-size:0.82rem">Copy Email Text</button>
+        </div>
+        <pre id="emailPre" style="margin:0;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font-family:inherit;font-size:0.86rem;white-space:pre-wrap;line-height:1.5">Subject: Calibrated 10-Day Wave Energy, Vessel RAO &amp; Bankable Site Screening (Live Global Demo)
+
+Hi [Name],
+
+We built an operational global wave-energy forecast and offshore site-screening platform that pairs 10 regionally trained physics+ML ocean models with real permitting and vessel-dispatch constraints — and you can test it right now in the browser with no login:
+
+  Live Demo: https://yman95.github.io/wave-energy-suite-demo/
+
+What it replaces across separate marine weather, GIS, and feasibility tools:
+- Wave Energy &amp; Sea-State Dispatch (72h hourly + 10-day mobilization): Opens directly in Wave Energy (kW/m) across 229 official ocean buoys (181 live telemetry feeds), 44 global tide gauges, and 53 AI-simulated Virtual Buoys (or click any offshore coordinate). Includes swell/wind-sea partitions, cross-sea warnings, Forristall Hmax (audited across 22 buoys / 502,462 pairs, 0.513 m RMSE), surface currents, Stockdon R2% wave runup, and calibrated P10–P90 intervals (81.4% live Cov80).
+- Political, Indigenous &amp; Maritime Permitting Layers (&quot;Layers&quot; button): Screen every forecast point and project site against 220 NOAA/IMO shipping lanes, 620 global WDPA/NOAA/CPCAD MPAs, 1,180 coastal Indigenous consultation territories, and 2,391 submarine cables.
+- Vessel RAO Windows &amp; Bankable IEC/DNV Dossiers: Check hourly GO/NO-GO windows across 5 vessel RAO curves (CTV, SOV W2W, Heavy-Lift Crane, Cable-Lay, ROV + custom CSV) and export IEC TS 62600-101 / DNV-RP-C205 site dossiers across 15,763 screened coastal sites.
+
+Everything runs in public-domain commercial mode (`--source noaa`) or via our lightweight REST API / Docker container (`&lt; 18 ms/station`). Would you like a 15-minute walkthrough focused on [Target Region / Vessel Fleet]?
+
+Best regards,
+[Your Name] | [Title / Organization]</pre>
+      </div>
+      <div id="docPanePitch" data-doc-pane="pitch" hidden style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+          <span class="sub" style="margin:0">10-second hook, 30-second &amp; 60-second pitches (<span class="mono">docs/ELEVATOR_PITCH.md</span>)</span>
+          <button class="btn teal" type="button" id="copyPitchBtn" style="padding:5px 11px;font-size:0.82rem">Copy Elevator Pitch</button>
+        </div>
+        <div id="pitchBox" style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);font-size:0.9rem;line-height:1.55">
+          <p style="margin:0 0 8px"><b>10-Second Hook:</b> We turn raw global ocean models, satellite altimetry, and maritime permitting maps into an instant, bankable decision engine — delivering calibrated 10-day wave-energy and vessel GO/NO-GO forecasts at any offshore coordinate plus IEC/DNV site feasibility across 15,763 coastlines worldwide.</p>
+          <p style="margin:0 0 8px"><b>30-Second Elevator Pitch:</b> Offshore wind operators, subsea contractors, and wave-energy developers lose millions to uncalibrated sea-state forecasts and fragmented permitting checks. Our platform fuses 229 live government buoys, 41 years of calibrated satellite altimetry, GEBCO coastal bathymetry, and marine spatial rules — shipping lanes, MPAs, submarine cables, and Indigenous consultation zones — into 10 regionally trained AI models. In under 20 milliseconds per point, users get 10-day P10–P90 wave-energy and vessel-RAO dispatch windows anywhere offshore, plus one-click IEC/DNV bankable site dossiers across 15,763 global sites — zero third-party data lock-in via public NOAA/ERDDAP feeds.</p>
+          <p style="margin:0;white-space:pre-line"><b>60-Second Executive Pitch:</b>
+Offshore energy and marine construction teams currently stitch together three disconnected silos: raw weather grids with 25–45% nearshore wave error, static GIS files for shipping lanes, MPAs, submarine cables, and Indigenous consultation boundaries, and slow spreadsheets for LCOE and weather-downtime risk.
+
+Our Wave Prediction &amp; Offshore Energy Suite unifies all three into one lightweight platform:
+1. Calibrated Global Forecast (`Wave Energy` default + `72h/10d` Vessel Dispatch): Trained across 229 buoys, 41-year IMOS satellite altimetry, and 36 global tide gauges, cutting forecast wave error across 10 ocean basins while adding Forristall Hmax (audited on 502,462 buoy pairs), cross-sea angles, surface currents, and Stockdon R2% runup.
+2. Virtual Buoys + Spatial Governance Everywhere: Click any coordinate worldwide for an AI-simulated Virtual Buoy grounded on 36-azimuth coastal shelter and screened immediately against 220 shipping corridors, 620 global MPAs, 1,180 coastal Indigenous boundaries, and 2,391 subsea cables.
+3. Bankable Site Screening: Compare 15,763 coastal sites by LCOE, Wait-on-Weather persistence, seabed anchoring, and export IEC/DNV environmental contours &amp; P50/P75/P90 AEP dossiers — running static in-browser, on Docker, or 100% commercially clean on NOAA feeds.</p>
+        </div>
+      </div>
+      <script>
+        (function () {
+          function showDocTab(name) {
+            document.querySelectorAll('[data-doc-pane]').forEach(p => p.hidden = p.dataset.docPane !== name);
+            document.querySelectorAll('[data-doc-tab]').forEach(b => b.classList.toggle('primary', b.dataset.docTab === name));
+          }
+          document.querySelectorAll('[data-doc-tab]').forEach(b => b.onclick = () => showDocTab(b.dataset.docTab));
+          showDocTab('user');
+          const dBtn = document.getElementById('docsBtn');
+          if (dBtn) dBtn.onclick = () => { document.getElementById('docsSection')?.scrollIntoView({ behavior: 'smooth' }); };
+          function bindCopy(btnId, textFn) {
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            const orig = btn.textContent;
+            btn.onclick = () => {
+              const txt = textFn();
+              if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+              btn.textContent = '✓ Copied';
+              setTimeout(() => { btn.textContent = orig; }, 1400);
+            };
+          }
+          bindCopy('copyEmailBtn', () => document.getElementById('emailPre')?.innerText || '');
+          bindCopy('copyPitchBtn', () => document.getElementById('pitchBox')?.innerText || '');
+        })();
+      </script>
+    </section>
+    <!-- AUTO_DOCS_END -->
 
     <footer>
       <span>Offline-ready static bundle · Open <span class="mono">index.html</span> in any modern browser.</span>

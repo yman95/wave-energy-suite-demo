@@ -146,7 +146,7 @@
   }
   offline.addTo(map);
   const isLight = () => document.documentElement.dataset.theme === 'light';
-  let mode = 'sea', hi = 0, selected = null, virtualMode = false, virtualPin = null;
+  let mode = 'energy', hi = 0, selected = null, virtualMode = false, virtualPin = null;
   const markers = {}, vMarkers = {}, gaugeMarkers = {};
   function applyTheme(t) {
     document.documentElement.dataset.theme = t;
@@ -178,17 +178,100 @@
     layer.bindPopup(`<div style="max-width:260px"><b>${a.agency || 'NWS'} · ${a.event}</b> (${a.severity || ''})<br><small>${a.area || ''}</small><p style="margin:6px 0 0;font-size:12px">${a.headline || ''}</p>${a.expires ? `<p style="margin:4px 0 0;font-size:11px;opacity:.75">Expires: ${fmtT(new Date(a.expires))}</p>` : ''}</div>`);
     layer.addTo(alertLayer);
   });
+  // Spatial, Political, Indigenous, Shipping, MPA & Cable Decision Layers
+  const DL = (window.BASEMAP && window.BASEMAP.decision_layers) || {};
+  const ovR = L.canvas({ padding: 0.3 });
+  const shipLaneLayer = L.layerGroup((DL.shipping_lanes || []).map(it => {
+    const col = it.k === 'lane' ? '#f97316' : '#facc15';
+    return L.polygon(it.p, { renderer: ovR, color: col, weight: 1.5, dashArray: it.k === 'lane' ? '5 3' : '2 3', fillColor: col, fillOpacity: it.k === 'lane' ? 0.14 : 0.08 })
+      .bindPopup(`<div style="max-width:250px"><b>${it.n}</b><br><small>${it.k === 'lane' ? 'Traffic Separation Scheme / Fairway' : 'Maritime Advisory / Speed Zone'} · ${it.src === 'IMO_TSS' ? 'IMO TSS' : 'NOAA ENC'}</small></div>`);
+  }));
+  const indigLayer = L.layerGroup([
+    ...((DL.indigenous && DL.indigenous.polys) || []).map(it =>
+      L.polygon(it.p, { renderer: ovR, color: '#a855f7', weight: 1.4, fillColor: '#a855f7', fillOpacity: 0.15 })
+        .bindPopup(`<div style="max-width:260px"><b>${it.n}</b> (${it.j})<br><small>Indigenous territory within 60 km of shoreline. Indigenous marine rights &amp; title extend offshore beyond land boundaries; early FPIC consultation is essential.</small></div>`)
+    ),
+    ...((DL.indigenous && DL.indigenous.points) || []).map(pt =>
+      L.circleMarker([pt[0], pt[1]], { renderer: ovR, radius: 3.5, weight: 1, color: '#c084fc', fillColor: '#a855f7', fillOpacity: 0.7 })
+        .bindPopup(`<div style="max-width:250px"><b>${pt[2]}</b> (${pt[3]})<br><small>Coastal Indigenous community/land boundary. Consultation required for adjacent marine energy or subsea cable siting.</small></div>`)
+    ),
+  ]);
+  const mpaLayer = L.layerGroup((DL.mpas || []).map(it => {
+    const hard = it.lv === 'hard';
+    const col = hard ? '#ef4444' : '#eab308';
+    return L.polygon(it.p, { renderer: ovR, color: col, weight: 1.3, fillColor: col, fillOpacity: hard ? 0.16 : 0.09 })
+      .bindPopup(`<div style="max-width:250px"><b>${it.n}</b><br><small>${hard ? 'Strict No-Take / IUCN Ia–II MPA (Hard Exclusion)' : 'Marine Protected Area / Sanctuary (Permitting Risk)'}</small></div>`);
+  }));
+  const cableLayer = L.layerGroup((DL.cables || []).map(pts => {
+    const isPoly = pts.length >= 4 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
+    return isPoly
+      ? L.polygon(pts, { renderer: ovR, color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.08 })
+      : L.polyline(pts, { renderer: ovR, color: '#f59e0b', weight: 1.3, dashArray: '4 3', opacity: 0.85 })
+          .bindPopup('<small><b>Submarine Telecom / Power Cable</b><br>Charted route (NOAA + TeleGeography). Enforce anchor &amp; mooring exclusion buffer.</small>');
+  }));
+  const aisUrl = DL.ais_tile_url || 'https://coast.noaa.gov/arcgis/rest/services/MarineCadastre/AISVesselTransitCounts2025/MapServer/tile/{z}/{y}/{x}';
+  const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.62 });
+
   // Optional online layers - both keyless
   const esriOcean = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
     { attribution: 'Esri, GEBCO, NOAA, Garmin', maxZoom: 13 });
   const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     { attribution: 'Esri, Maxar, Earthstar Geographics', maxZoom: 18 });
+  const DECISION_OVERLAYS = [
+    { key: 'lanes', label: 'Shipping Lanes & IMO TSS', sw: '#f97316', layer: shipLaneLayer, cnt: (DL.shipping_lanes || []).length, note: 'NOAA ENC fairways + IMO chokepoint TSS' },
+    { key: 'indig', label: 'Indigenous & Tribal Lands (US/CA Coast)', sw: '#a855f7', layer: indigLayer, cnt: (DL.indigenous && DL.indigenous.points || []).length, note: 'Coastal First Nations, Inuit & Tribal lands (<=60 km)' },
+    { key: 'mpas', label: 'Marine Protected Areas (Global WDPA/US/CA)', sw: '#ef4444', layer: mpaLayer, cnt: (DL.mpas || []).length, note: 'Red: No-Take/IUCN Ia-II · Yellow: Other MPA' },
+    { key: 'cables', label: 'Submarine Cables (Global)', sw: '#f59e0b', layer: cableLayer, cnt: (DL.cables || []).length, note: 'NOAA + TeleGeography telecom & power cables' },
+    { key: 'ais', label: 'AIS Vessel Traffic Heatmap (US Online)', sw: '#38bdf8', layer: aisLayer, cnt: null, note: 'MarineCadastre AIS 2025 raster tiles' },
+    { key: 'alerts', label: 'NWS & ECCC Hazard Polygons', sw: '#fb923c', layer: alertLayer, cnt: alerts.length, note: 'Active live marine/flood/tsunami polygons' },
+  ];
   L.control.layers(
     { 'Offline coastlines': offline, 'Esri Ocean (bathymetry, online)': esriOcean, 'Esri Satellite (online)': esriSat },
-    { 'NWS & ECCC Hazard Alerts': alertLayer },
+    {
+      'Shipping Lanes & IMO TSS': shipLaneLayer,
+      'Indigenous Territories (US/CA Coast)': indigLayer,
+      'Marine Protected Areas (Global)': mpaLayer,
+      'Submarine Cables (Global)': cableLayer,
+      'AIS Vessel Traffic (US Online)': aisLayer,
+      'NWS & ECCC Hazard Alerts': alertLayer,
+    },
     { position: 'bottomright', collapsed: true }
   ).addTo(map);
-  map.attributionControl.addAttribution('Coastlines: Natural Earth');
+  map.attributionControl.addAttribution('Coastlines: Natural Earth · Constraints: NOAA, WDPA, NRCan/US Census, TeleGeography');
+
+  function syncLayersPop() {
+    const pop = $('layersPop');
+    if (!pop) return;
+    const anyOn = DECISION_OVERLAYS.some(o => map.hasLayer(o.layer));
+    if ($('layersBtn')) $('layersBtn').classList.toggle('active', anyOn);
+    pop.innerHTML = `<h4><span>Marine Spatial, Political &amp; Permitting Layers</span><button class="close" id="layersClose" type="button" style="position:static;font-size:1.3rem" aria-label="Close">×</button></h4>`
+      + DECISION_OVERLAYS.map(o => `<label class="layer-row"><input type="checkbox" data-ov="${o.key}"${map.hasLayer(o.layer) ? ' checked' : ''}><span class="layer-sw" style="background:${o.sw}"></span><span><b>${o.label}</b>${o.cnt != null ? ` <small style="opacity:.7">(${o.cnt})</small>` : ''}<br><small style="color:var(--muted)">${o.note}</small></span></label>`).join('')
+      + `<div class="exp-row" style="margin-top:8px"><button class="exp-btn" id="layersPackBtn" type="button">Show All Spatial Layers</button><button class="exp-btn" id="layersClearBtn" type="button">Hide Overlays</button></div>`
+      + `<p class="note" style="margin-top:6px">Indigenous sea title extends offshore beyond land polygons; outside US/Canada verify national marine tenure &amp; artisanal fishery zones.</p>`;
+    if ($('layersClose')) $('layersClose').onclick = () => { pop.hidden = true; };
+    pop.querySelectorAll('input[data-ov]').forEach(cb => {
+      cb.onchange = () => {
+        const spec = DECISION_OVERLAYS.find(x => x.key === cb.dataset.ov);
+        if (!spec) return;
+        if (cb.checked) spec.layer.addTo(map); else map.removeLayer(spec.layer);
+        syncLayersPop();
+      };
+    });
+    if ($('layersPackBtn')) $('layersPackBtn').onclick = () => {
+      ['lanes', 'indig', 'mpas', 'cables'].forEach(k => { const s = DECISION_OVERLAYS.find(x => x.key === k); if (s && !map.hasLayer(s.layer)) s.layer.addTo(map); });
+      syncLayersPop();
+    };
+    if ($('layersClearBtn')) $('layersClearBtn').onclick = () => {
+      DECISION_OVERLAYS.forEach(s => { if (map.hasLayer(s.layer)) map.removeLayer(s.layer); });
+      syncLayersPop();
+    };
+  }
+  if ($('layersBtn')) $('layersBtn').onclick = () => {
+    const pop = $('layersPop');
+    if (!pop) return;
+    if (pop.hidden) { syncLayersPop(); pop.hidden = false; } else { pop.hidden = true; }
+  };
+  map.on('overlayadd overlayremove', () => { if ($('layersPop') && !$('layersPop').hidden) syncLayersPop(); else if ($('layersBtn')) $('layersBtn').classList.toggle('active', DECISION_OVERLAYS.some(o => map.hasLayer(o.layer))); });
 
   // Precompute land polygon bounding boxes for instant click/hash land rejection
   const landBoxes = [];
@@ -290,7 +373,7 @@
       vm.setStyle({ fillColor: color(v), radius: vsid === selected ? 8 : 6, color: vsid === selected ? selCol : '#38bdf8' });
       const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${q10 != null ? q10.toFixed(1) : '–'}–${q90 != null ? q90.toFixed(1) : '–'})`
         : mode === 'energy' ? `${v.toFixed(1)} kW/m` : LVL[v].t;
-      vm.setTooltipContent(`<b>${s.name}</b> · Virtual Buoy<br>${txt}`);
+      vm.setTooltipContent(`<b>${s.name}</b> · Virtual Buoy (AI-Simulated)<br>${txt}`);
     });
     const s0 = stations[Object.keys(stations)[0]];
     $('lead').textContent = `T+${curLead} h` + (curLead > 72 ? ` (Day ${Math.ceil(curLead / 24)})` : '');
@@ -524,7 +607,8 @@
     eu: [[51, -10], 4],
     au: [[-34, 147], 4],
     pac: [[26, 140], 3],
-    za: [[-34, 21], 5],
+    sea: [[12, 108], 4],
+    za: [[-12, 18], 3],
     cl: [[-35, -66], 4],
   };
   document.querySelectorAll('#regionBar .rbtn[data-region]').forEach(b => {
@@ -884,6 +968,9 @@
       NO_MET: 'MET Norway Coastal Buoys',
       UK_CCO: 'UK Channel Coastal Observatory',
       NOWPHAS_JP: 'Japan MLIT NOWPHAS',
+      TW_CWA: 'Taiwan CWA Marine Buoy',
+      PIRATA_NDBC: 'WMO PIRATA Atlantic Mooring (NDBC)',
+      RAMA_NDBC: 'WMO RAMA Indian Ocean Mooring (NDBC)',
       CN_NMDIS: 'China NMDIS (EMODPACE)',
       AU_QLD: 'Queensland Gov / AusWaves',
       AU_QLD_S3: 'QLD DES / AODN S3',
@@ -911,7 +998,7 @@
     };
     const agencyLabel = AGENCY_LABELS[s.agency] || (sid.startsWith('C') ? 'DFO/ECCC buoy ' + sid.slice(1) : 'NOAA NDBC ' + sid);
     const titleMeta = s.isVirtual
-      ? `Virtual Buoy · ${s.lat.toFixed(2)}°, ${s.lon.toFixed(2)}°${s.depth != null ? ` · ${s.depth} m depth · ${s.dist_shore_km} km offshore` : ''} · from ${fmtT(new Date(s.t0))}`
+      ? `Virtual Buoy (AI-Simulated · No Physical Buoy) · ${s.lat.toFixed(2)}°, ${s.lon.toFixed(2)}°${s.depth != null ? ` · ${s.depth} m depth · ${s.dist_shore_km} km offshore` : ''} · from ${fmtT(new Date(s.t0))}`
       : `${agencyLabel} · ${s.region} · ${s.lat.toFixed(2)}°, ${s.lon.toFixed(2)}° · forecast from ${fmtT(new Date(s.t0))}`;
     const valTier = s.validation_tier || ((s.lat >= 43.2 && s.lat <= 61.2 && s.lon >= -12 && s.lon <= 25) ? 'eu_local_validated'
       : ((s.lat >= 57 && s.lat <= 71 && s.lon >= -45 && s.lon <= 16) || (s.lat >= 26 && s.lat < 43.2 && s.lon >= -36 && s.lon <= -5.5) || (s.lat >= 11 && s.lat < 24 && s.lon >= -76 && s.lon <= -40) || (s.lat >= 24 && s.lat < 57 && s.lon >= -50 && s.lon <= -12)) ? 'natl_local_validated'
@@ -935,7 +1022,7 @@
     const leadNow = hArrNow[Math.min(hi, hArrNow.length - 1)] || 1;
     const isPinned = watchlist.some(x => x.id === sid);
     let html = `<div class="d-head"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${s.name}</h2><button class="exp-btn" id="pinStnBtn" type="button" style="white-space:nowrap;flex:none">${isPinned ? '★ Pinned' : '☆ Pin'}</button></div><div class="meta">${titleMeta}</div>
-      <div class="chips">${s.isVirtual ? '<span class="chip">Virtual Buoy (obs-free)</span>' : (s.use || '').split('_').filter(Boolean).map(u => `<span class="chip">${{ mre: 'Wave energy site', municipal: 'Municipal', offshore: 'Offshore ref' }[u] || u}</span>`).join('')}${tierChip}${s.fc_model ? `<span class="chip">${s.fc_model}</span>` : ''}${gids.map(x => `<span class="chip">${gaugeAgencyName(gauges[x])} tide gauge ${gauges[x].name}</span>`).join('')}${!s.isVirtual && s.obs_available === false ? '<span class="chip">no live obs</span>' : ''}</div></div>`;
+      <div class="chips">${s.isVirtual ? '<span class="chip" style="border-color:rgba(56,189,248,.4);color:#38bdf8">Virtual Buoy (AI-Simulated · No Physical Sensor)</span>' : (s.use || '').split('_').filter(Boolean).map(u => `<span class="chip">${{ mre: 'Wave energy site', municipal: 'Municipal', offshore: 'Offshore ref' }[u] || u}</span>`).join('')}${!s.isVirtual && s.obs_available ? '<span class="chip" style="border-color:rgba(52,211,153,.35);color:#34d399">✓ Live Physical Sensor</span>' : ''}${tierChip}${s.fc_model ? `<span class="chip">${s.fc_model}</span>` : ''}${gids.map(x => `<span class="chip">${gaugeAgencyName(gauges[x])} tide gauge ${gauges[x].name}</span>`).join('')}${!s.isVirtual && s.obs_available === false ? '<span class="chip">Official Mooring · Model Wave (No Live Wave Sensor)</span>' : ''}</div></div>`;
     html += `<div class="status" style="background:${LVL[w.lvl].c}22;border:1px solid ${LVL[w.lvl].c}66"><span class="dot" style="background:${LVL[w.lvl].c}"></span><div>${LVL[w.lvl].t} at T+${leadNow} h<small>${w.r.join('<br>') || 'Conditions within normal range for this site.'}</small></div></div>`;
     if (s.live_obs) {
       const lo = s.live_obs;
@@ -947,6 +1034,62 @@
       if (lo.pres != null) parts.push(`SLP ${lo.pres.toFixed(1)} hPa`);
       if (lo.wtmp != null) parts.push(`SST ${lo.wtmp.toFixed(1)}°C${lo.atmp != null ? ` · Air ${lo.atmp.toFixed(1)}°C` : ''}`);
       if (parts.length) html += `<div class="chips" style="margin-top:6px"><span class="chip" style="border-color:rgba(56,189,248,.35)">Sensor @ ${fmtT(new Date(lo.t))}: ${parts.join(' · ')}</span></div>`;
+    }
+    const pipLatLon = (la, lo, ring) => {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const yi = ring[i][0], xi = ring[i][1], yj = ring[j][0], xj = ring[j][1];
+        if (((yi > la) !== (yj > la)) && (lo < (xj - xi) * (la - yi) / ((yj - yi) || 1e-12) + xi)) inside = !inside;
+      }
+      return inside;
+    };
+    const minDistPts = (la, lo, pts) => {
+      let bd = 1e9;
+      for (let k = 0; k < pts.length; k++) { const d = haversineKm(la, lo, pts[k][0], pts[k][1]); if (d < bd) bd = d; }
+      return bd;
+    };
+    const screenDecisionFactors = (la, lo) => {
+      let laneHit = null, minLaneKm = 1e9;
+      (DL.shipping_lanes || []).forEach(it => {
+        if (pipLatLon(la, lo, it.p)) { laneHit = it; minLaneKm = 0; }
+        else { const d = minDistPts(la, lo, it.p); if (d < minLaneKm) { minLaneKm = d; if (!laneHit && d < 6) laneHit = it; } }
+      });
+      let mpaHit = null, minMpaKm = 1e9;
+      (DL.mpas || []).forEach(it => {
+        if (pipLatLon(la, lo, it.p)) { if (!mpaHit || it.lv === 'hard') mpaHit = it; minMpaKm = 0; }
+        else { const d = minDistPts(la, lo, it.p); if (d < minMpaKm) minMpaKm = d; }
+      });
+      let indName = '', indJur = '', minIndKm = 1e9;
+      const inNA = la >= 18 && lo <= -50 && lo >= -175;
+      if (inNA) {
+        ((DL.indigenous && DL.indigenous.points) || []).forEach(pt => {
+          const d = haversineKm(la, lo, pt[0], pt[1]);
+          if (d < minIndKm) { minIndKm = d; indName = pt[2]; indJur = pt[3]; }
+        });
+      }
+      let minCabKm = 1e9;
+      (DL.cables || []).forEach(pts => { const d = minDistPts(la, lo, pts); if (d < minCabKm) minCabKm = d; });
+      return { laneHit, minLaneKm, mpaHit, minMpaKm, inNA, indName, indJur, minIndKm, minCabKm };
+    };
+    const dec = screenDecisionFactors(s.lat, s.lon);
+    if (Object.keys(DL).length) {
+      const laneTxt = dec.laneHit
+        ? (dec.minLaneKm === 0 ? `<b style="color:#fb923c">⚠ Inside ${dec.laneHit.n}</b>` : `<b style="color:#facc15">⚠ Near ${dec.laneHit.n} (${dec.minLaneKm.toFixed(1)} km)</b>`)
+        : `Clear (${dec.minLaneKm < 500 ? dec.minLaneKm.toFixed(0) + ' km to nearest lane' : '>500 km from charted TSS'})`;
+      const mpaTxt = dec.mpaHit
+        ? (dec.mpaHit.lv === 'hard' ? `<b style="color:#ef4444">⛔ Strict No-Take: ${dec.mpaHit.n}</b>` : `<b style="color:#facc15">⚠ MPA / Sanctuary: ${dec.mpaHit.n}</b>`)
+        : `Outside mapped MPAs${dec.minMpaKm < 200 ? ` (nearest ${dec.minMpaKm.toFixed(0)} km)` : ''}`;
+      const indTxt = dec.inNA
+        ? (dec.minIndKm <= 120 ? `<b style="color:#c084fc">${dec.indName} (${dec.indJur}, ${dec.minIndKm.toFixed(1)} km)</b> · FPIC consultation required` : `${dec.indName} (${dec.minIndKm.toFixed(0)} km) · verify offshore title`)
+        : `Global site · verify local Sea Country / Indigenous &amp; artisanal fishery tenure`;
+      const cabTxt = dec.minCabKm <= 8
+        ? `<b style="color:#f59e0b">⚠ ${dec.minCabKm.toFixed(1)} km from charted cable</b> (no anchoring zone)`
+        : `Clear (${dec.minCabKm < 500 ? dec.minCabKm.toFixed(0) + ' km to nearest cable' : '>500 km'})`;
+      html += `<div class="section"><h3>Marine Spatial, Indigenous &amp; Political Screening <button class="exp-btn" id="drawerLayersBtn" type="button" style="float:right;padding:2px 7px;font-size:.74rem;text-transform:none;letter-spacing:0">Toggle Map Layers</button></h3>
+        <div class="win-box"><span>Shipping &amp; Fairways</span><span>${laneTxt}</span></div>
+        <div class="win-box"><span>Marine Protected Areas</span><span>${mpaTxt}</span></div>
+        <div class="win-box"><span>Indigenous Consultation</span><span>${indTxt}</span></div>
+        <div class="win-box"><span>Submarine Cables</span><span>${cabTxt}</span></div></div>`;
     }
     const i72 = Math.min(hi, N - 1);
     const hm50 = stVal(s, 'hmax', 0, hi), hm90 = stVal(s, 'hmax', 1, hi);
@@ -1075,6 +1218,11 @@
       <div class="exp-row"><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
       <p class="note">${vProf ? `${vProf.notes || ''} ` : ''}${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories.` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official warnings.</p></div>`;
     $('detail').innerHTML = html;
+    if ($('drawerLayersBtn')) $('drawerLayersBtn').onclick = () => {
+      ['lanes', 'indig', 'mpas', 'cables'].forEach(k => { const sp = DECISION_OVERLAYS.find(x => x.key === k); if (sp && !map.hasLayer(sp.layer)) sp.layer.addTo(map); });
+      syncLayersPop();
+      if ($('layersPop')) $('layersPop').hidden = false;
+    };
     if ($('pinStnBtn')) $('pinStnBtn').onclick = () => togglePinStation(sid);
     $('wdev').onchange = (e) => { win.dev = e.target.value; renderDetail(sid); };
     if ($('wves')) $('wves').onchange = (e) => {
