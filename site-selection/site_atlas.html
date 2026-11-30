@@ -1242,8 +1242,9 @@ function detail(i){
     <tr><td>Mean electric output / capture width</td><td>${fmt(aep[i]/8.76,1)} kW (${fmt((aep[i]*1000/8760)/Math.max(D.J_mean[i],0.1),1)} m)</td></tr>
     <tr><td>Mean H<sub>s</sub> / energy period T<sub>e</sub></td><td>${fmt(D.hs_mean[i],2)} m / ${fmt(D.te_mean[i],1)} s</td></tr>
     <tr><td>Winter / summer power ratio</td><td>${fmt(D.seasonality[i],1)}×</td></tr>
-    <tr><td>Time with H<sub>s</sub> &lt; 2.5 m (O&amp;M access)</td><td>${pr(D.access_frac[i])}</td></tr>
-    <tr><td>Time with H<sub>s</sub> &gt; 6 m (device in storm mode)</td><td>${fmt(D.storm_frac[i]*100,1)}%</td></tr>
+    <tr><td>Time in active WEC generation (0.5–6 m)</td><td>${fmt(Math.max(0, 1-D.storm_frac[i])*100,1)}%</td></tr>
+    <tr><td>Annual boat-access share (H<sub>s</sub> &lt; 2.5 m)</td><td>${pr(D.access_frac[i])}</td></tr>
+    <tr><td>Storm Survival Mode (H<sub>s</sub> &gt; 6 m, PTO locked)</td><td>${fmt(D.storm_frac[i]*100,1)}%</td></tr>
     <tr><td>Year-to-year variation in energy (1 s.d.)</td><td>${D.aep_cv[i]>0?fmt(D.aep_cv[i]*100,0)+'%':'–'}</td></tr>
     <tr><td>50-year H<sub>s</sub> (${D.conf[i]!==2 && (isBuoyIntl||isSatIntl) ? '1985–2026 IMOS/buoy anchored Gumbel' : (M.eva||'storm peaks, generalised Pareto fit')})</td><td>${fmt(D.hs50[i],1)} m</td></tr>
   </table></div>
@@ -1251,8 +1252,8 @@ function detail(i){
     <tr><td>Distance to shore (export cable)</td><td>${fmt(D.dist_shore_km[i])} km</td></tr>
     <tr><td>Sailing distance to ${M.ports[D.port[i]]}</td><td>${fmt(D.dist_port_km[i])} km</td></tr>
     <tr><td>Availability after weather downtime</td><td>${pr(D.availability[i])}</td></tr>
-    ${D.wow_12h_sum?`<tr><td>Wait-on-Weather ≥12h windows (Sum / Win)</td><td>${fmt(D.wow_12h_sum[i],1)} / ${fmt(D.wow_12h_win[i],1)}</td></tr>`:''}
-    ${D.wow_24h_yr?`<tr><td>Contiguous ≥24h O&amp;M windows (H<sub>s</sub>&lt;2m)</td><td>${fmt(D.wow_24h_yr[i],1)} / yr</td></tr>`:''}
+    ${D.wow_12h_sum?`<tr><td>Seasonal ≥12h install/O&amp;M windows (Sum / Win)</td><td>${fmt(D.wow_12h_sum[i],1)} / ${fmt(D.wow_12h_win[i],1)}</td></tr>`:''}
+    ${D.wow_24h_yr?`<tr><td>Contiguous ≥24h calm windows (H<sub>s</sub>&lt;2m)</td><td>${fmt(D.wow_24h_yr[i],1)} / yr</td></tr>`:''}
     <tr><td>Seabed class (orbital velocity regime)</td><td>${sbCls.name}</td></tr>
     <tr><td>Recommended anchor / foundation</td><td>${sbCls.anchor}</td></tr>
   </table></div>
@@ -1613,8 +1614,11 @@ render();
 
 let tourIdx = -1, tourOpenedSheet = false;
 function closeTour(markDone) {
-  if ($('#tourRing')) $('#tourRing').hidden = true;
-  if ($('#tourCard')) $('#tourCard').hidden = true;
+  if ($('#tourRing')) {
+    $('#tourRing').hidden = true; $('#tourRing').style.display = 'none';
+    $('#tourRing').style.boxShadow = 'none'; $('#tourRing').style.width = '0px'; $('#tourRing').style.height = '0px';
+  }
+  if ($('#tourCard')) { $('#tourCard').hidden = true; $('#tourCard').style.display = 'none'; }
   if (markDone) { try { localStorage.setItem('atlas_tour_v2', '1'); } catch (_) {} }
   if (tourOpenedSheet && $('#sheet') && !$('#sheet').hidden) {
     $('#sheet').hidden = true; document.body.classList.remove('sheet-open');
@@ -1671,32 +1675,32 @@ function placeAtlasTour() {
   }
   const pad = 6;
   if (r) {
-    ring.hidden = false;
+    ring.hidden = false; ring.style.display = 'block'; ring.style.boxShadow = '';
     ring.style.left = Math.max(4, r.left - pad) + 'px';
     ring.style.top = Math.max(4, r.top - pad) + 'px';
     ring.style.width = Math.min(window.innerWidth - 8, r.width + pad * 2) + 'px';
     ring.style.height = Math.min(window.innerHeight - 8, r.height + pad * 2) + 'px';
-  } else ring.hidden = true;
+  } else { ring.hidden = true; ring.style.display = 'none'; ring.style.boxShadow = 'none'; }
   const isLast = tourIdx === ATLAS_TOUR.length - 1;
   card.innerHTML = `<div class="tour-top"><span class="tour-step-badge">Atlas Tour · Step ${tourIdx + 1} of ${ATLAS_TOUR.length}</span><button class="x" id="tourCloseX" type="button" style="position:static;font-size:20px" aria-label="Close tour">×</button></div>`
     + `<h3 id="tourTitle">${st.title}</h3><p>${st.body}</p>`
     + (st.opt ? `<div class="tour-opt-box">${st.opt}</div>` : '')
     + `<div class="tour-foot"><div class="tour-dots">${ATLAS_TOUR.map((_, k) => `<i${k === tourIdx ? ' class="on"' : ''}></i>`).join('')}</div>`
     + `<div class="tools" style="margin:0"><button class="tbtn" id="tourSkip" type="button">Skip</button>${tourIdx > 0 ? '<button class="tbtn" id="tourPrev" type="button">Back</button>' : ''}<button class="tbtn pri" id="tourNext" type="button">${isLast ? 'Finish' : 'Next →'}</button></div></div>`;
-  card.hidden = false;
+  card.hidden = false; card.style.display = 'block';
   const cw = card.offsetWidth || 350, ch = card.offsetHeight || 250, vw = window.innerWidth, vh = window.innerHeight;
   let left = Math.round((vw - cw) / 2), top = Math.round((vh - ch) / 2);
   if (r) {
     if (vw - r.right > cw + 24) { left = Math.round(r.right + 14); top = Math.max(12, Math.min(vh - ch - 12, Math.round(r.top))); }
     else if (r.left > cw + 24) { left = Math.round(r.left - cw - 14); top = Math.max(12, Math.min(vh - ch - 12, Math.round(r.top))); }
-    else if (r.bottom + ch + 18 < vh) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(r.left))); top = Math.round(r.bottom + 12); }
+    else if (r.bottom + ch + 18 <= vh) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(r.left))); top = Math.round(r.bottom + 12); }
     else { left = Math.max(12, Math.min(vw - cw - 12, Math.round((vw - cw) / 2))); top = Math.max(12, Math.min(vh - ch - 12, Math.round((vh - ch) / 2))); }
   }
-  card.style.left = left + 'px'; card.style.top = top + 'px';
-  if ($('#tourCloseX')) $('#tourCloseX').onclick = () => closeTour(true);
-  if ($('#tourSkip')) $('#tourSkip').onclick = () => closeTour(true);
-  if ($('#tourPrev')) $('#tourPrev').onclick = () => startAtlasTour(tourIdx - 1);
-  if ($('#tourNext')) $('#tourNext').onclick = () => (isLast ? closeTour(true) : startAtlasTour(tourIdx + 1));
+  card.style.left = left + 'px'; card.style.top = Math.max(12, Math.min(vh - ch - 12, top)) + 'px';
+  if ($('#tourCloseX')) $('#tourCloseX').onclick = (ev) => { ev.stopPropagation(); closeTour(true); };
+  if ($('#tourSkip')) $('#tourSkip').onclick = (ev) => { ev.stopPropagation(); closeTour(true); };
+  if ($('#tourPrev')) $('#tourPrev').onclick = (ev) => { ev.stopPropagation(); startAtlasTour(tourIdx - 1); };
+  if ($('#tourNext')) $('#tourNext').onclick = (ev) => { ev.stopPropagation(); (isLast ? closeTour(true) : startAtlasTour(tourIdx + 1)); };
 }
 function startAtlasTour(idx) {
   if (idx < 0 || idx >= ATLAS_TOUR.length) { closeTour(true); return; }
@@ -1705,9 +1709,14 @@ function startAtlasTour(idx) {
   if (ATLAS_TOUR[idx].onEnter) ATLAS_TOUR[idx].onEnter();
   placeAtlasTour();
 }
-if ($('#tourBtn')) $('#tourBtn').onclick = () => startAtlasTour(0);
+if ($('#tourBtn')) $('#tourBtn').onclick = (ev) => { ev.stopPropagation(); startAtlasTour(0); };
 window.addEventListener('resize', () => { if (tourIdx >= 0) placeAtlasTour(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tourIdx >= 0) closeTour(true); });
+document.addEventListener('click', (e) => {
+  if (tourIdx < 0) return;
+  const card = $('#tourCard'), tb = $('#tourBtn');
+  if (card && !card.contains(e.target) && (!tb || !tb.contains(e.target))) closeTour(true);
+});
 try { if (!localStorage.getItem('atlas_tour_v2')) setTimeout(() => startAtlasTour(0), 400); } catch (_) { setTimeout(() => startAtlasTour(0), 400); }
 })();
 </script>

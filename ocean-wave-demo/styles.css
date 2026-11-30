@@ -127,6 +127,8 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .hbtn:disabled { opacity: 0.4; cursor: not-allowed; }
 .go-strip { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 8px; border: 1px solid var(--line); background: var(--card-bg); }
 .go-strip i { flex: 1; display: block; height: 100%; }
+.wec-strip { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 6px; border: 1px solid var(--line); background: var(--card-bg); }
+.wec-strip i { flex: 1; display: block; height: 100%; }
 .wl-bar { display: flex; width: 96px; height: 10px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); }
 .wl-bar i { flex: 1; display: block; height: 100%; }
 .risk-badge { display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; margin-left: 4px; }

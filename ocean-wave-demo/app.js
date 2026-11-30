@@ -780,7 +780,9 @@
     }
   }
   const hasDevices = DATA.devices && DATA.device_grid && Object.keys(DATA.devices).length > 0;
-  let win = { a: 1, b: 72, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', vessel: 'custom', cw: 10, eff: 0.3, hsLim: 2.0, teLim: 0, wspdLim: 0, hmaxLim: 0, crossLim: 0, currLim: 0, minH: 6 };
+  const WEC_SURVIVAL_HS = { rm3: 6.5, rm5: 7.0, rm6: 8.0, pb10: 6.0, custom: 6.5 };
+  const WEC_CUTIN_HS = 0.5;
+  let win = { a: 1, b: 72, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', vessel: 'custom', cw: 10, eff: 0.3, hsLim: 2.0, survHs: 6.5, teLim: 0, wspdLim: 0, hmaxLim: 0, crossLim: 0, currLim: 0, minH: 6 };
   function openDrawer(sid) {
     selected = sid;
     if (sid !== 'v:custom' && virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
@@ -1050,8 +1052,8 @@
     html += `<details class="opt-guide"><summary>💡 Quick Guide: How to Read Buoy Data &amp; What’s Optimal</summary>
       <div class="opt-grid">
         <div><b>Chart Lines:</b> Solid line = AI median (<b>P50</b>); shaded ribbon = calibrated <b>P10–P90</b> (80% interval); <b>●</b> dots = real buoy obs; dashed gold = Forristall <b>H<sub>max</sub></b>; purple = swell.</div>
-        <div><b>Optimal for Wave Energy (WEC):</b> Peak-efficiency zones typically see <b>20–70 kW/m</b> flux, <b>H<sub>s</sub> 1.5–4.5 m</b> &amp; period <b>T<sub>e</sub> 7–13 s</b> (≥25 kW/m commercial grade; &gt;100 kW/m triggers storm survival mode).</div>
-        <div><b>Optimal for Safe Vessel O&amp;M (GO):</b> Green bar segments mean P90 H<sub>s</sub> stays under vessel RAO limits — <b>24m CTV</b> &le;1.4–1.7 m (≥6h); <b>SOV W2W</b> &le;2.1–3.0 m (≥12h); <b>Crane HLV / Cable-Lay</b> &le;1.0–1.8 m, <b>cross-sea &lt;45°</b>, steepness &lt;0.045 &amp; current &lt;1.2 m/s.</div>
+        <div><b>Autonomous WEC Operation vs. Vessel Boarding:</b> Moored WECs generate electricity autonomously across <b>0.5–6.5 m H<sub>s</sub></b> and automatically enter <b>Storm Survival Mode</b> (PTO locked/detuned to shed loads) in heavy storms. Small service boats often show <b>VESSEL HOLD</b> in winter swells — WECs are installed in calm summer windows and accessed year-round via larger <b>SOV Walk-to-Work</b> vessels (&le;3.0 m).</div>
+        <div><b>Optimal for Wave Energy (WEC):</b> <b>20–70 kW/m</b> flux, <b>H<sub>s</sub> 1.5–4.5 m</b> &amp; period <b>T<sub>e</sub> 7–13 s</b> (&ge;25 kW/m commercial grade). <b>Optimal Boat Access (GO):</b> 24m CTV &le;1.4–1.7 m (&ge;6h); SOV W2W &le;2.1–3.0 m (&ge;12h); Crane HLV &le;1.0–1.8 m, cross-sea &lt;45°.</div>
       </div></details>`;
     const pipLatLon = (la, lo, ring) => {
       let inside = false;
@@ -1160,23 +1162,49 @@
     }
     const totPlanH = stepRows.reduce((t, r) => t + r.dt, 0) || 1;
     const sc = calInfo ? calInfo.scale : 1.0;
+    const survCut = Math.max(2.0, win.survHs || 6.5);
     const meanP = stepRows.reduce((t, r) => t + (r.P1 * sc * sc) * r.dt, 0) / totPlanH;
     const useDev = win.dev !== 'custom' && hasDevices && DATA.devices[win.dev];
     let elec = 0, p10 = 0, p90 = 0, meanKw = 0, cfPct = null;
     if (useDev) {
       const dev = DATA.devices[win.dev];
-      const e0 = stepRows.reduce((t, r) => t + interpPower(dev, r.hs0, r.te) * r.dt, 0) / 1000;
-      const e1 = stepRows.reduce((t, r) => t + interpPower(dev, r.hs1, r.te) * r.dt, 0) / 1000;
-      const e2 = stepRows.reduce((t, r) => t + interpPower(dev, r.hs2, r.te) * r.dt, 0) / 1000;
+      const dOut = (hVal, teVal) => (hVal != null && hVal >= WEC_CUTIN_HS && hVal <= survCut) ? interpPower(dev, hVal, teVal) : 0;
+      const e0 = stepRows.reduce((t, r) => t + dOut(r.hs0, r.te) * r.dt, 0) / 1000;
+      const e1 = stepRows.reduce((t, r) => t + dOut(r.hs1, r.te) * r.dt, 0) / 1000;
+      const e2 = stepRows.reduce((t, r) => t + dOut(r.hs2, r.te) * r.dt, 0) / 1000;
       elec = e1; p10 = Math.min(e0, e1, e2); p90 = Math.max(e0, e1, e2);
       meanKw = (e1 * 1000) / totPlanH;
       cfPct = (meanKw / dev.rated) * 100;
     } else {
-      const eMWh = stepRows.reduce((t, r) => t + (r.P1 * sc * sc) * r.dt, 0) / 1000;
+      const cOut = (pVal, hVal) => (hVal != null && hVal >= WEC_CUTIN_HS && hVal <= survCut) ? (pVal * sc * sc) : 0;
+      const eMWh = stepRows.reduce((t, r) => t + cOut(r.P1, r.hs1) * r.dt, 0) / 1000;
       elec = eMWh * win.cw * win.eff;
-      p10 = stepRows.reduce((t, r) => t + (r.P0 * sc * sc) * r.dt, 0) / 1000 * win.cw * win.eff;
-      p90 = stepRows.reduce((t, r) => t + (r.P2 * sc * sc) * r.dt, 0) / 1000 * win.cw * win.eff;
+      p10 = stepRows.reduce((t, r) => t + cOut(r.P0, r.hs0) * r.dt, 0) / 1000 * win.cw * win.eff;
+      p90 = stepRows.reduce((t, r) => t + cOut(r.P2, r.hs2) * r.dt, 0) / 1000 * win.cw * win.eff;
     }
+    let genHrs = 0, survHrs = 0, calmHrs = 0;
+    const wecSegs = [];
+    for (const r of stepRows) {
+      const hMed = r.hs1;
+      const isSurv = hMed != null && hMed > survCut;
+      const isCalm = hMed == null || hMed < WEC_CUTIN_HS;
+      if (isSurv) {
+        survHrs += r.dt;
+        wecSegs.push(`<i style="flex:${r.dt};background:#f59e0b" title="T+${r.h}h: Storm Survival Mode (Hs=${hMed?.toFixed(2)}m &gt; ${survCut}m, PTO locked/safe)"></i>`);
+      } else if (isCalm) {
+        calmHrs += r.dt;
+        wecSegs.push(`<i style="flex:${r.dt};background:#64748b" title="T+${r.h}h: Calm Standby (Hs=${hMed != null ? hMed.toFixed(2) : '–'}m &lt; ${WEC_CUTIN_HS}m)"></i>`);
+      } else {
+        genHrs += r.dt;
+        wecSegs.push(`<i style="flex:${r.dt};background:#34d399" title="T+${r.h}h: Generating Power (Hs=${hMed.toFixed(2)}m, P=${(r.P1 * sc * sc).toFixed(1)} kW/m)"></i>`);
+      }
+    }
+    const genPct = Math.round((genHrs / totPlanH) * 100);
+    const wecCol = genHrs > 0 ? (survHrs > 0 ? '#2dd4bf' : '#34d399') : (survHrs > 0 ? '#f59e0b' : '#94a3b8');
+    const wecBadge = genHrs > 0 ? (survHrs > 0 ? 'GEN + SURVIVAL' : 'GENERATING') : (survHrs > 0 ? 'STORM SURVIVAL' : 'STANDBY');
+    const wecText = genHrs > 0
+      ? `Gen ${genHrs}/${totPlanH}h (${genPct}%)${survHrs > 0 ? ` · Surv ${survHrs}h` : ''}`
+      : (survHrs > 0 ? `Storm Survival ${survHrs}h (PTO safe)` : `Calm standby ${calmHrs}h (<${WEC_CUTIN_HS}m)`);
     const allVessels = Object.assign({}, VESSELS, customVessel ? { custom_csv: customVessel } : {});
     const vProf = (win.vessel !== 'custom' && allVessels[win.vessel]) ? allVessels[win.vessel] : null;
     const maxHs = stepRows.length ? Math.max(...stepRows.map(r => r.hs2)) : 0;
@@ -1198,7 +1226,7 @@
     const stripSegs = [];
     for (const r of stepRows) {
       const ok = evalRowSafe(r);
-      stripSegs.push(`<i style="flex:${r.dt};background:${ok ? '#34d399' : '#ef4444'}" title="T+${r.h}h: HsP90=${r.hs2?.toFixed(2)}m"></i>`);
+      stripSegs.push(`<i style="flex:${r.dt};background:${ok ? '#34d399' : '#ef4444'}" title="T+${r.h}h: Boarding ${ok ? 'GO' : 'HOLD'} (P90 Hs=${r.hs2?.toFixed(2)}m)"></i>`);
       if (ok) {
         workable += r.dt;
         if (curStart == null) curStart = r.dt === 1 ? r.h : Math.max(1, r.h - r.dt + 1);
@@ -1208,33 +1236,37 @@
     }
     const minReqH = Math.max(1, win.minH || 1);
     const isGo = bestRun && bestRun.len >= minReqH;
-    const runCol = isGo ? '#34d399' : (bestRun ? '#facc15' : '#ef4444');
-    const runText = bestRun ? `T+${bestRun.a}h – T+${bestRun.b}h (${bestRun.len} h)` : `No safe window`;
+    const runCol = isGo ? '#34d399' : ((bestRun || genHrs > 0) ? '#facc15' : '#ef4444');
+    const runText = bestRun ? `T+${bestRun.a}h – T+${bestRun.b}h (${bestRun.len} h)` : `No boat window in T+${a}–${b}h`;
     const maxLvl = stepRows.length ? Math.max(...stepRows.map(r => warnAt(sid, r.idx).lvl)) : 0;
     const devOpts = (hasDevices ? Object.entries(DATA.devices).map(([k, d]) => `<option value="${k}"${win.dev === k ? ' selected' : ''}>${d.label}</option>`).join('') : '')
       + `<option value="custom"${!useDev ? ' selected' : ''}>Custom capture width &amp; efficiency</option>`;
-    const vesOpts = `<option value="custom"${!vProf ? ' selected' : ''}>Scalar limits (custom thresholds below)</option>`
+    const vesOpts = `<option value="custom"${!vProf ? ' selected' : ''}>Scalar boat limit (custom thresholds below)</option>`
       + Object.entries(allVessels).map(([k, v]) => `<option value="${k}"${win.vessel === k ? ' selected' : ''}>${v.label}</option>`).join('');
-    html += `<div class="section"><h3>Assess a planning window &amp; Vessel RAO</h3><div class="window">
-      <label class="span2">Vessel Class / RAO Envelope<select id="wves">${vesOpts}</select></label>
+    html += `<div class="section"><h3>WEC Operation (Gen / Survival) &amp; Vessel Access</h3><div class="window">
+      <label class="span2">Vessel Boarding / O&amp;M RAO Envelope<select id="wves">${vesOpts}</select></label>
       <label class="span2">WEC Device / Method<select id="wdev">${devOpts}</select></label>
       <label>From T+ (h)<input type="number" id="wa" min="1" max="${maxPlanH}" value="${a}"></label><label>To T+ (h)<input type="number" id="wb" min="1" max="${maxPlanH}" value="${b}"></label>
       ${!useDev ? `<label>Device capture width (m)<input type="number" id="wcw" min="0" step="1" value="${win.cw}"></label><label>Wave-to-wire efficiency<input type="number" id="weff" min="0" max="1" step="0.05" value="${win.eff}"></label>` : ''}
-      ${!vProf ? `<label>Operating limit Hs (m)<input type="number" id="whs" min="0" step="0.1" value="${win.hsLim}"></label>` : ''}
+      ${!vProf ? `<label>Vessel boarding limit P90 Hs (m)<input type="number" id="whs" min="0" step="0.1" value="${win.hsLim}"></label>` : ''}
+      <label>WEC survival cut-out Hs (m)<input type="number" id="wsurv" min="2" max="15" step="0.5" value="${win.survHs}"></label>
       <label>Max period Te (s, 0=off)<input type="number" id="wte" min="0" max="25" step="0.5" value="${win.teLim}"></label>
       <label>Max wind (m/s, 0=off)<input type="number" id="wwind" min="0" max="40" step="0.5" value="${win.wspdLim}"></label>
-      <label>Min contiguous hours (h)<input type="number" id="wmin" min="1" max="240" step="1" value="${win.minH}"></label></div>
-      <div class="win-box" style="border-color:${runCol}55"><span>${vProf ? `${vProf.short || vProf.label} RAO` : 'Longest safe O&amp;M window'}</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'GO' : 'NO-GO'}</span></span></div>
-      <div class="go-strip" title="Green=GO hours, Red=NO-GO hours across T+${a}h..T+${b}h">${stripSegs.join('')}</div>
+      <label>Min boat hours (h)<input type="number" id="wmin" min="1" max="240" step="1" value="${win.minH}"></label></div>
+      <div class="win-box" style="border-color:${wecCol}55"><span>Moored WEC Autonomous State</span><span><b style="color:${wecCol}">${wecText}</b><span class="go-pill" style="background:${wecCol}22;color:${wecCol};border:1px solid ${wecCol}55">${wecBadge}</span></span></div>
+      <div class="wec-strip" title="Green=Generating (${WEC_CUTIN_HS}–${survCut}m), Amber=Storm Survival (&gt;${survCut}m PTO safe), Slate=Calm (&lt;${WEC_CUTIN_HS}m)">${wecSegs.join('')}</div>
+      <div class="win-box" style="border-color:${runCol}55"><span>${vProf ? `${vProf.short || vProf.label} Boarding` : 'Vessel Boarding Window'}</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'VESSEL GO' : 'VESSEL HOLD'}</span></span></div>
+      <div class="go-strip" title="Green=Boat Boarding GO, Red=Boat HOLD across T+${a}h..T+${b}h">${stripSegs.join('')}</div>
       <div class="stats">
-        <div class="stat"><div class="k">${useDev ? 'Mean electric output' : 'Mean wave power'}</div><div class="v">${useDev ? `${meanKw.toFixed(1)} <small>kW (${cfPct.toFixed(0)}% CF)</small>` : `${meanP.toFixed(1)} <small>kW/m</small>`}</div>${useDev ? `<div class="k">Wave flux ${meanP.toFixed(1)} kW/m</div>` : ''}</div>
+        <div class="stat"><div class="k">${useDev ? 'Mean electric output' : 'Mean wave power'}</div><div class="v">${useDev ? `${meanKw.toFixed(1)} <small>kW (${cfPct.toFixed(0)}% CF)</small>` : `${meanP.toFixed(1)} <small>kW/m</small>`}</div>${useDev ? `<div class="k">Wave flux ${meanP.toFixed(1)} kW/m${survHrs > 0 ? ` · ${survHrs}h zeroed in survival` : ''}</div>` : ''}</div>
         <div class="stat"><div class="k">Device energy (P10–P90)</div><div class="v">${elec.toFixed(2)} <small>MWh</small></div><div class="k">${p10.toFixed(2)} – ${p90.toFixed(2)} MWh</div></div>
-        <div class="stat"><div class="k">Workable hours (${vProf ? '2D RAO' : 'P90 limits'})</div><div class="v">${workable}<small> / ${totPlanH} h</small></div></div>
+        <div class="stat"><div class="k">Boarding vs. WEC active</div><div class="v">${workable}<small> / ${totPlanH} h boat</small></div><div class="k">WEC active ${genHrs + survHrs}/${totPlanH}h (${survHrs}h survival)</div></div>
         <div class="stat"><div class="k">Peak Hs (P90) · worst warning</div><div class="v">${maxHs.toFixed(1)} <small>m</small> · <span style="color:${LVL[maxLvl].c}">${LVL[maxLvl].t}</span></div></div>
       </div>
+      ${!isGo && (genHrs > 0 || survHrs > 0) ? `<p class="note" style="margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(56,189,248,.28);background:var(--card-bg)"><b>Why WEC is Active while Vessel Boarding is on Hold:</b> Moored WECs generate electricity autonomously in energetic swells (${WEC_CUTIN_HS}–${survCut} m) and automatically lock/detune into <b>Storm Survival Mode</b> (&gt;${survCut} m) with no crew needed. Deployment &amp; scheduled service use calm spring/summer windows (~25–40 &ge;24h windows/yr in NW Europe &amp; West NA) or <b>SOV Walk-to-Work</b> vessels (&le;3.0 m). <a href="../site-selection/site_atlas.html" style="color:var(--accent)">Check annual WoW windows in Site Atlas ↗</a></p>` : ''}
       ${calInfo ? `<div class="win-box"><span>Private buoy cal (n=${calInfo.n})</span><span><b>×${calInfo.scale.toFixed(2)}</b> <small>(RMSE ${calInfo.beforeRmse.toFixed(2)}→${calInfo.afterRmse.toFixed(2)} m)</small> <button class="exp-btn" id="clrCalBtn" type="button" style="padding:2px 6px;margin-left:4px">Reset</button></span></div>` : ''}
       <div class="exp-row"><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
-      <p class="note">${vProf ? `${vProf.notes || ''} ` : ''}${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories.` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official warnings.</p></div>`;
+      <p class="note">${vProf ? `${vProf.notes || ''} ` : ''}${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories (0 kW above ${survCut} m survival cut-out).` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official warnings.</p></div>`;
     $('detail').innerHTML = html;
     if ($('drawerLayersBtn')) $('drawerLayersBtn').onclick = () => {
       ['lanes', 'indig', 'mpas', 'cables'].forEach(k => { const sp = DECISION_OVERLAYS.find(x => x.key === k); if (sp && !map.hasLayer(sp.layer)) sp.layer.addTo(map); });
@@ -1242,14 +1274,14 @@
       if ($('layersPop')) $('layersPop').hidden = false;
     };
     if ($('pinStnBtn')) $('pinStnBtn').onclick = () => togglePinStation(sid);
-    $('wdev').onchange = (e) => { win.dev = e.target.value; renderDetail(sid); };
+    $('wdev').onchange = (e) => { win.dev = e.target.value; win.survHs = WEC_SURVIVAL_HS[win.dev] || 6.5; renderDetail(sid); };
     if ($('wves')) $('wves').onchange = (e) => {
       win.vessel = e.target.value;
       const vp = allVessels[win.vessel];
       if (vp) win.minH = vp.min_window_h || 6;
       renderDetail(sid);
     };
-    [['wa', 'a'], ['wb', 'b'], ['wcw', 'cw'], ['weff', 'eff'], ['whs', 'hsLim'], ['wte', 'teLim'], ['wwind', 'wspdLim'], ['wmin', 'minH']].forEach(([id, k]) => { if ($(id)) $(id).onchange = (e) => { win[k] = +e.target.value; renderDetail(sid); }; });
+    [['wa', 'a'], ['wb', 'b'], ['wcw', 'cw'], ['weff', 'eff'], ['whs', 'hsLim'], ['wsurv', 'survHs'], ['wte', 'teLim'], ['wwind', 'wspdLim'], ['wmin', 'minH']].forEach(([id, k]) => { if ($(id)) $(id).onchange = (e) => { win[k] = +e.target.value; renderDetail(sid); }; });
     if ($('expCsvBtn')) $('expCsvBtn').onclick = () => exportStation(sid, 'csv');
     if ($('expGeoBtn')) $('expGeoBtn').onclick = () => exportStation(sid, 'geojson');
     if ($('printBriefBtn')) $('printBriefBtn').onclick = () => window.print();
@@ -1310,14 +1342,18 @@
     if (!s) return null;
     const vProf = VESSELS[item.vessel] || VESSELS.ctv_24m || { id: 'ctv_24m', short: '24m CTV', tp_grid_s: [4, 20], hs_limit_m: [2, 1.4], max_wspd_ms: 14, max_hmax_m: 3, max_cross_deg: 55, max_curr_ms: 1.5, min_window_h: 6 };
     const rows = [];
-    for (let i = 0; i < N; i++) if (H[i] <= endH) rows.push({ h: H[i], dt: 1, hs2: s.hs[2][i], te: s.te[i], w: s.wspd?.[i], hm2: s.hmax?.[1]?.[i], cr: s.cross_deg?.[i], hsw: s.hs_sw?.[i], hws: s.hs_ws?.[i], cu: s.curr_ms?.[i] });
+    for (let i = 0; i < N; i++) if (H[i] <= endH) rows.push({ h: H[i], dt: 1, hs1: s.hs[1][i], hs2: s.hs[2][i], te: s.te[i], w: s.wspd?.[i], hm2: s.hmax?.[1]?.[i], cr: s.cross_deg?.[i], hsw: s.hs_sw?.[i], hws: s.hs_ws?.[i], cu: s.curr_ms?.[i] });
     if (endH > 72 && EXT_H.length && s.ext_hs?.[2]) {
-      for (let ei = 0; ei < EXT_H.length; ei++) if (EXT_H[ei] <= endH && s.ext_hs[2][ei] != null) rows.push({ h: EXT_H[ei], dt: 6, hs2: s.ext_hs[2][ei], te: s.ext_te?.[ei] ?? 8, w: s.ext_wspd?.[ei], hm2: s.ext_hmax?.[1]?.[ei], cr: null, hsw: null, hws: null, cu: null });
+      for (let ei = 0; ei < EXT_H.length; ei++) if (EXT_H[ei] <= endH && s.ext_hs[2][ei] != null) rows.push({ h: EXT_H[ei], dt: 6, hs1: s.ext_hs[1]?.[ei], hs2: s.ext_hs[2][ei], te: s.ext_te?.[ei] ?? 8, w: s.ext_wspd?.[ei], hm2: s.ext_hmax?.[1]?.[ei], cr: null, hsw: null, hws: null, cu: null });
     }
-    let work = 0, tot = 0, best = null, cs = null, cl = 0, maxHs = 0, maxHm = 0, crossHrs = 0;
+    let work = 0, tot = 0, genHrs = 0, survHrs = 0, best = null, cs = null, cl = 0, maxHs = 0, maxHm = 0, crossHrs = 0;
     const segs = [];
     for (const r of rows) {
       tot += r.dt;
+      if (r.hs1 != null) {
+        if (r.hs1 > 6.5) survHrs += r.dt;
+        else if (r.hs1 >= WEC_CUTIN_HS) genHrs += r.dt;
+      }
       if (r.hs2 != null && r.hs2 > maxHs) maxHs = r.hs2;
       if (r.hm2 != null && r.hm2 > maxHm) maxHm = r.hm2;
       if (r.cr != null && r.hsw >= 0.8 && r.hws >= 0.6 && r.cr >= 45) crossHrs += r.dt;
@@ -1331,7 +1367,7 @@
       else { cs = null; cl = 0; }
     }
     const go = best && best.len >= (vProf.min_window_h || 6);
-    return { item, s, vProf, go, work, tot, best, maxHs, maxHm, crossHrs, bar: segs.join('') };
+    return { item, s, vProf, go, work, tot, genHrs, survHrs, best, maxHs, maxHm, crossHrs, bar: segs.join('') };
   }
   function renderWatchlistModal() {
     const endH = +($('wlEndH')?.value || 72);
@@ -1339,12 +1375,12 @@
     if (!evals.length) {
       $('wlBody').innerHTML = '<p class="note">No sites pinned yet. Click <b>☆ Pin</b> inside any buoy drawer, or click <b>Load Sample Global Fleet</b> above.</p>';
     } else {
-      $('wlBody').innerHTML = `<table class="modal-tbl"><thead><tr><th>Site</th><th>Vessel Class</th><th>Status</th><th>Longest Window</th><th>Workable</th><th>Peak P90 Hs / Hmax</th><th>Cross-Sea</th><th>Timeline</th><th></th></tr></thead><tbody>${evals.map((ev, idx) => `<tr>
+      $('wlBody').innerHTML = `<table class="modal-tbl"><thead><tr><th>Site</th><th>Vessel Class</th><th>WEC State</th><th>Vessel Access</th><th>Boat Window</th><th>Peak P90 Hs / Hmax</th><th>Cross-Sea</th><th>Boat Timeline</th><th></th></tr></thead><tbody>${evals.map((ev, idx) => `<tr>
         <td><a href="#" data-wljump="${idx}" style="color:var(--accent);text-decoration:none">${ev.item.label || ev.s.name}</a></td>
         <td><select data-wlves="${idx}" style="background:var(--ctrl-bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:.78rem">${Object.entries(VESSELS).map(([vk, vv]) => `<option value="${vk}"${ev.item.vessel === vk ? ' selected' : ''}>${vv.short || vv.label}</option>`).join('')}</select></td>
-        <td><span class="go-pill" style="background:${ev.go ? '#34d39922' : '#ef444422'};color:${ev.go ? '#34d399' : '#ef4444'};border:1px solid ${ev.go ? '#34d39955' : '#ef444455'}">${ev.go ? 'GO' : 'NO-GO'}</span></td>
-        <td>${ev.best ? `T+${ev.best.a}–${ev.best.b}h (${ev.best.len}h)` : 'None'}</td>
-        <td>${ev.work}/${ev.tot}h</td>
+        <td><span style="color:#34d399">Gen ${ev.genHrs}h</span>${ev.survHrs > 0 ? ` <small style="color:#f59e0b">+Surv ${ev.survHrs}h</small>` : ''}</td>
+        <td><span class="go-pill" style="background:${ev.go ? '#34d39922' : '#facc1522'};color:${ev.go ? '#34d399' : '#facc15'};border:1px solid ${ev.go ? '#34d39955' : '#facc1555'}">${ev.go ? 'VESSEL GO' : 'VESSEL HOLD'}</span></td>
+        <td>${ev.best ? `T+${ev.best.a}–${ev.best.b}h (${ev.best.len}h)` : `Hold (${ev.work}/${ev.tot}h)`}</td>
         <td>${ev.maxHs.toFixed(1)}m / ${ev.maxHm > 0 ? ev.maxHm.toFixed(1) + 'm' : '–'}</td>
         <td>${ev.crossHrs > 0 ? `<span style="color:#fb923c">${ev.crossHrs}h</span>` : '0h'}</td>
         <td><div class="wl-bar">${ev.bar}</div></td>
@@ -1369,7 +1405,7 @@
     }
     const triggers = [];
     evals.forEach(ev => {
-      if (!ev.go) triggers.push(`${ev.item.label}: NO-GO for ${ev.vProf.short || ev.vProf.id} (Peak P90 Hs ${ev.maxHs.toFixed(1)}m)`);
+      if (!ev.go) triggers.push(`${ev.item.label}: Vessel boarding on HOLD for ${ev.vProf.short || ev.vProf.id} (moored WEC active: Gen ${ev.genHrs}h${ev.survHrs > 0 ? ` / Survival ${ev.survHrs}h` : ''})`);
       if (ev.crossHrs >= 3) triggers.push(`${ev.item.label}: Cross-sea hazard (${ev.crossHrs} h ≥ 45° crossing)`);
       if (ev.maxHm >= 5.0) triggers.push(`${ev.item.label}: Rogue/max wave alert (P90 Hmax ${ev.maxHm.toFixed(1)}m)`);
     });
@@ -1432,8 +1468,11 @@
   // ---------- First-Visit Interactive Feature & Optimal-Reading Tour (? Tour)
   let tourIdx = -1, tourOpenedDrawer = false;
   function closeTour(markDone) {
-    if ($('tourRing')) $('tourRing').hidden = true;
-    if ($('tourCard')) $('tourCard').hidden = true;
+    if ($('tourRing')) {
+      $('tourRing').hidden = true; $('tourRing').style.display = 'none';
+      $('tourRing').style.boxShadow = 'none'; $('tourRing').style.width = '0px'; $('tourRing').style.height = '0px';
+    }
+    if ($('tourCard')) { $('tourCard').hidden = true; $('tourCard').style.display = 'none'; }
     if (markDone) {
       try {
         localStorage.setItem('wave_forecast_tour_v1', '1');
@@ -1486,15 +1525,15 @@
       opt: '<b>Chart Tip:</b> Expand <b>💡 Quick Guide</b> right under the status bar in any drawer for an always-on summary of curves &amp; limits.',
     },
     {
-      target: '.go-strip',
+      target: '.wec-strip',
       onEnter: () => {
         const dr = $('drawer');
-        const gs = dr ? (dr.querySelector('.go-strip') || $('wves')) : null;
+        const gs = dr ? (dr.querySelector('.wec-strip') || dr.querySelector('.go-strip') || $('wves')) : null;
         if (gs) gs.scrollIntoView({ block: 'center', behavior: 'instant' });
       },
-      title: '6 · What’s Optimal? Wave Energy vs. Vessel GO/NO-GO',
-      body: 'Scroll inside the drawer to <b>Assess a planning window &amp; Vessel RAO</b>. Pick a vessel curve (24m CTV, SOV W2W, Crane HLV, Cable-Lay, ROV) or WEC device to get hourly green <b>GO</b> vs. red <b>NO-GO</b> windows.',
-      opt: '<b>Optimal Benchmarks:</b><br>• <b>WEC Power:</b> 20–70 kW/m, H<sub>s</sub> 1.5–4.5 m, T<sub>e</sub> 7–13 s (&ge;25 kW/m commercial)<br>• <b>Safe Vessel O&amp;M:</b> Green GO bars where P90 H<sub>s</sub> &le; CTV 1.4–1.7 m / SOV 2.1–3.0 m / Crane 1.0–1.8 m &amp; cross-sea &lt;45°. Pin sites with <b>☆ Pin</b> or inspect <b>15,763 sites</b> in <b>Site Atlas ↗</b>.',
+      title: '6 · WEC Generation vs. Storm Survival & Vessel Access',
+      body: 'High-energy winter swells often put small boats on <b>VESSEL HOLD</b> — that does <b>not</b> stop a deployed WEC! Top bar shows <b>24/7 WEC Generation</b> (0.5–6.5 m) &amp; automatic <b>Storm Survival Mode</b> (&gt;6.5 m); bottom bar shows technician boat boarding windows.',
+      opt: '<b>Optimal Benchmarks:</b><br>• <b>WEC Generation:</b> 20–70 kW/m, H<sub>s</sub> 1.5–4.5 m, T<sub>e</sub> 7–13 s (installed in summer calm windows, automatic survival in storms)<br>• <b>Vessel Boarding GO:</b> 24m CTV &le;1.4–1.7 m, SOV W2W &le;2.1–3.0 m, Crane &le;1.0–1.8 m.',
     },
   ];
   function placeTourStep() {
@@ -1509,13 +1548,13 @@
       if (b.width > 0 && b.height > 0) r = b;
     }
     if (r) {
-      ring.hidden = false;
+      ring.hidden = false; ring.style.display = 'block'; ring.style.boxShadow = '';
       ring.style.left = Math.max(4, r.left - pad) + 'px';
       ring.style.top = Math.max(4, r.top - pad) + 'px';
       ring.style.width = Math.min(window.innerWidth - 8, r.width + pad * 2) + 'px';
       ring.style.height = Math.min(window.innerHeight - 8, r.height + pad * 2) + 'px';
     } else {
-      ring.hidden = true;
+      ring.hidden = true; ring.style.display = 'none'; ring.style.boxShadow = 'none';
     }
     const isLast = tourIdx === TOUR_STEPS.length - 1;
     card.innerHTML = `<div class="tour-top"><span class="tour-step-badge">Interactive Guide · Step ${tourIdx + 1} of ${TOUR_STEPS.length}</span><button class="close" id="tourCloseX" type="button" style="position:static;font-size:1.35rem" aria-label="Close tour">×</button></div>`
@@ -1523,17 +1562,17 @@
       + (st.opt ? `<div class="tour-opt-box">${st.opt}</div>` : '')
       + `<div class="tour-foot"><div class="tour-dots">${TOUR_STEPS.map((_, k) => `<i${k === tourIdx ? ' class="on"' : ''}></i>`).join('')}</div>`
       + `<div class="tour-btns"><button class="exp-btn" id="tourSkip" type="button">Skip</button>${tourIdx > 0 ? '<button class="exp-btn" id="tourPrev" type="button">Back</button>' : ''}<button class="legal-accept" id="tourNext" type="button" style="padding:6px 12px;font-size:0.84rem">${isLast ? 'Finish' : 'Next →'}</button></div></div>`;
-    card.hidden = false;
+    card.hidden = false; card.style.display = 'block';
     const cw = card.offsetWidth || 360, ch = card.offsetHeight || 260, vw = window.innerWidth, vh = window.innerHeight;
     let left = Math.round((vw - cw) / 2), top = Math.round((vh - ch) / 2);
     if (r) {
       if (r.left > cw + 24) {
         left = Math.round(r.left - cw - 14);
         top = Math.max(12, Math.min(vh - ch - 12, Math.round(r.top)));
-      } else if (r.bottom + ch + 18 < vh) {
+      } else if (r.bottom + ch + 18 <= vh) {
         left = Math.max(12, Math.min(vw - cw - 12, Math.round(r.left)));
         top = Math.round(r.bottom + 12);
-      } else if (r.top - ch - 18 > 8) {
+      } else if (r.top - ch - 18 >= 8) {
         left = Math.max(12, Math.min(vw - cw - 12, Math.round(r.left)));
         top = Math.round(r.top - ch - 12);
       } else if (vw - r.right > cw + 24) {
@@ -1545,11 +1584,11 @@
       }
     }
     card.style.left = left + 'px';
-    card.style.top = top + 'px';
-    if ($('tourCloseX')) $('tourCloseX').onclick = () => closeTour(true);
-    if ($('tourSkip')) $('tourSkip').onclick = () => closeTour(true);
-    if ($('tourPrev')) $('tourPrev').onclick = () => startTour(tourIdx - 1);
-    if ($('tourNext')) $('tourNext').onclick = () => (isLast ? closeTour(true) : startTour(tourIdx + 1));
+    card.style.top = Math.max(12, Math.min(vh - ch - 12, top)) + 'px';
+    if ($('tourCloseX')) $('tourCloseX').onclick = (ev) => { ev.stopPropagation(); closeTour(true); };
+    if ($('tourSkip')) $('tourSkip').onclick = (ev) => { ev.stopPropagation(); closeTour(true); };
+    if ($('tourPrev')) $('tourPrev').onclick = (ev) => { ev.stopPropagation(); startTour(tourIdx - 1); };
+    if ($('tourNext')) $('tourNext').onclick = (ev) => { ev.stopPropagation(); (isLast ? closeTour(true) : startTour(tourIdx + 1)); };
   }
   function startTour(idx) {
     if (idx < 0 || idx >= TOUR_STEPS.length) { closeTour(true); return; }
@@ -1559,9 +1598,14 @@
     if (st.onEnter) st.onEnter();
     placeTourStep();
   }
-  if ($('tourBtn')) $('tourBtn').onclick = () => startTour(0);
+  if ($('tourBtn')) $('tourBtn').onclick = (ev) => { ev.stopPropagation(); startTour(0); };
   window.addEventListener('resize', () => { if (tourIdx >= 0) placeTourStep(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tourIdx >= 0) closeTour(true); });
+  document.addEventListener('click', (e) => {
+    if (tourIdx < 0) return;
+    const card = $('tourCard'), tb = $('tourBtn');
+    if (card && !card.contains(e.target) && (!tb || !tb.contains(e.target))) closeTour(true);
+  });
   ['wlBtn', 'skillBtn', 'apiBtn'].forEach(id => {
     const b = $(id);
     if (b) b.addEventListener('click', () => { if (tourIdx >= 0) closeTour(false); }, true);

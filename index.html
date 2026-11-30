@@ -42,6 +42,7 @@
       --teal-ink: #ffffff;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html { font-size: 16px; }
     html[data-font="sm"] { font-size: 14px; }
     html[data-font="lg"] { font-size: 18px; }
@@ -253,6 +254,7 @@
     .tour-dots { display: flex; gap: 5px; align-items: center; }
     .tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); display: block; }
     .tour-dots i.on { background: var(--accent); width: 14px; border-radius: 99px; }
+    @media print { .tour-ring, .tour-card { display: none !important; } }
     footer {
       margin-top: 20px;
       color: var(--muted);
@@ -420,7 +422,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 4px">Why It Wins, User Manual, Quick Email Intro &amp; Elevator Pitch</h3>
-          <p class="sub" style="margin:0">Auto-synced 2026-11-30 06:39 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · -26.5% Live NWP / Up to -48% Coastal RMSE</p>
+          <p class="sub" style="margin:0">Auto-synced 2026-11-30 07:01 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · -26.5% Live NWP / Up to -48% Coastal RMSE</p>
         </div>
         <div class="actions" style="margin:0">
           <button class="btn" type="button" id="tabBtnWhy" data-doc-tab="why" style="padding:6px 11px;font-size:0.84rem">Why It Wins (Benchmarks)</button>
@@ -562,44 +564,58 @@ Best regards,
       ];
       function closeTour(markDone) {
         const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
-        if (ring) ring.hidden = true;
-        if (card) card.hidden = true;
+        if (ring) {
+          ring.hidden = true; ring.style.display = 'none'; ring.style.boxShadow = 'none';
+          ring.style.width = '0px'; ring.style.height = '0px';
+        }
+        if (card) { card.hidden = true; card.style.display = 'none'; }
         if (markDone) { try { localStorage.setItem('wave_home_tour_v1', '1'); } catch (_) {} }
         tourIdx = -1;
+      }
+      function syncTourRing() {
+        const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
+        if (!ring || !card || tourIdx < 0 || tourIdx >= HOME_TOUR.length) return;
+        const st = HOME_TOUR[tourIdx], el = document.querySelector(st.target);
+        const b = el ? el.getBoundingClientRect() : null, pad = 6;
+        const inView = b && b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < window.innerHeight;
+        if (inView) {
+          ring.hidden = false; ring.style.display = 'block'; ring.style.boxShadow = '';
+          ring.style.left = Math.max(4, b.left - pad) + 'px';
+          ring.style.top = Math.max(4, b.top - pad) + 'px';
+          ring.style.width = Math.min(window.innerWidth - 8, b.width + pad * 2) + 'px';
+          ring.style.height = Math.min(window.innerHeight - 8, Math.min(window.innerHeight - 8, b.height + pad * 2)) + 'px';
+        } else {
+          ring.hidden = true; ring.style.display = 'none'; ring.style.boxShadow = 'none';
+        }
+        return b;
       }
       function placeTour() {
         const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
         if (!ring || !card || tourIdx < 0 || tourIdx >= HOME_TOUR.length) return;
         const st = HOME_TOUR[tourIdx], el = document.querySelector(st.target);
-        if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        const b = el ? el.getBoundingClientRect() : null, pad = 6;
-        if (b && b.width > 0) {
-          ring.hidden = false;
-          ring.style.left = Math.max(4, b.left - pad) + 'px';
-          ring.style.top = Math.max(4, b.top - pad) + 'px';
-          ring.style.width = Math.min(window.innerWidth - 8, b.width + pad * 2) + 'px';
-          ring.style.height = Math.min(window.innerHeight - 8, b.height + pad * 2) + 'px';
-        } else ring.hidden = true;
+        if (el) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+        const b = syncTourRing();
         const isLast = tourIdx === HOME_TOUR.length - 1;
         card.innerHTML = `<div class="tour-top"><span class="tour-step-badge">Suite Walkthrough · Step ${tourIdx + 1} of ${HOME_TOUR.length}</span><button type="button" id="tourCloseX" style="border:0;background:none;color:var(--muted);font-size:1.3rem;cursor:pointer" aria-label="Close">×</button></div>`
           + `<h3>${st.title}</h3><p>${st.body}</p>`
           + (st.opt ? `<div class="tour-opt-box">${st.opt}</div>` : '')
           + `<div class="tour-foot"><div class="tour-dots">${HOME_TOUR.map((_, k) => `<i${k === tourIdx ? ' class="on"' : ''}></i>`).join('')}</div>`
           + `<div class="actions" style="margin:0"><button class="btn" type="button" id="tourSkip" style="padding:5px 10px;font-size:0.82rem">Skip</button>${tourIdx > 0 ? '<button class="btn" type="button" id="tourPrev" style="padding:5px 10px;font-size:0.82rem">Back</button>' : ''}<button class="btn primary" type="button" id="tourNext" style="padding:5px 11px;font-size:0.82rem">${isLast ? 'Finish' : 'Next →'}</button></div></div>`;
-        card.hidden = false;
+        card.hidden = false; card.style.display = 'block';
         const cw = card.offsetWidth || 360, ch = card.offsetHeight || 220, vw = window.innerWidth, vh = window.innerHeight;
         let left = Math.round((vw - cw) / 2), top = Math.round((vh - ch) / 2);
         if (b && b.width > 0) {
-          if (b.bottom + ch + 18 < vh) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(b.left))); top = Math.round(b.bottom + 12); }
-          else if (b.top - ch - 18 > 8) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(b.left))); top = Math.round(b.top - ch - 12); }
+          if (b.bottom + ch + 18 <= vh) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(b.left))); top = Math.round(b.bottom + 12); }
+          else if (b.top - ch - 18 >= 8) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(b.left))); top = Math.round(b.top - ch - 12); }
           else { left = Math.max(12, Math.min(vw - cw - 12, Math.round((vw - cw) / 2))); top = 16; }
         }
+        top = Math.max(12, Math.min(vh - ch - 12, top));
         card.style.left = left + 'px'; card.style.top = top + 'px';
         const cx = document.getElementById('tourCloseX'), sk = document.getElementById('tourSkip'), pv = document.getElementById('tourPrev'), nx = document.getElementById('tourNext');
-        if (cx) cx.onclick = () => closeTour(true);
-        if (sk) sk.onclick = () => closeTour(true);
-        if (pv) pv.onclick = () => startTour(tourIdx - 1);
-        if (nx) nx.onclick = () => (isLast ? closeTour(true) : startTour(tourIdx + 1));
+        if (cx) cx.onclick = (ev) => { ev.stopPropagation(); closeTour(true); };
+        if (sk) sk.onclick = (ev) => { ev.stopPropagation(); closeTour(true); };
+        if (pv) pv.onclick = (ev) => { ev.stopPropagation(); startTour(tourIdx - 1); };
+        if (nx) nx.onclick = (ev) => { ev.stopPropagation(); (isLast ? closeTour(true) : startTour(tourIdx + 1)); };
       }
       function startTour(idx) {
         if (idx < 0 || idx >= HOME_TOUR.length) { closeTour(true); return; }
@@ -608,9 +624,15 @@ Best regards,
         placeTour();
       }
       const tBtn = document.getElementById('tourBtn');
-      if (tBtn) tBtn.onclick = () => startTour(0);
+      if (tBtn) tBtn.onclick = (ev) => { ev.stopPropagation(); startTour(0); };
       window.addEventListener('resize', () => { if (tourIdx >= 0) placeTour(); });
+      window.addEventListener('scroll', () => { if (tourIdx >= 0) syncTourRing(); }, { passive: true });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tourIdx >= 0) closeTour(true); });
+      document.addEventListener('click', (e) => {
+        if (tourIdx < 0) return;
+        const card = document.getElementById('tourCard'), tb = document.getElementById('tourBtn');
+        if (card && !card.contains(e.target) && (!tb || !tb.contains(e.target))) closeTour(true);
+      });
       try { if (!localStorage.getItem('wave_home_tour_v1')) setTimeout(() => startTour(0), 350); } catch (_) {}
     })();
   </script>
