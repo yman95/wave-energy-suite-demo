@@ -6,6 +6,19 @@ Interactive global coastal wave forecasting, storm-surge monitoring, and wave en
 
 ---
 
+## Problem Solved, Physics-AI Architecture & Advantage Over Existing Models
+
+* **What Problem It Solves:** Coarse `25–50 km` global wave models (`GFS-Wave`, `ERA5`, `WAM025`) miss nearshore shoaling and coastal shelter (`25–45%` energy errors), `99%` of coastlines lack physical wave buoys, classic Rayleigh extremes over-predict peak waves by `+0.57 m`, and marine teams waste days stitching together separate weather, Vessel RAO, Indigenous/MPA/shipping permitting, and bankable LCOE tools.
+* **Breakthrough Data & Coordinate-Free Physics-AI:** Trained with zero synthetic waves across **`1974–2026`** official government buoys (`11.1M+` intl hours + `2.89M` spectral $T_e$ rows), **`41` years of 18-mission IMOS satellite altimetry (`5.50M` pts)**, `264k+` GEBCO depths, and 36-azimuth ray-cast coastal shelter — executing in **`~12.3 ms/station`** in pure NumPy with 100% public-domain `--source noaa` support.
+* **Verified Improvement Over Existing Models & Workflows:**
+  * **Live Operational NWP (`5,537` real-time pairs):** Cuts live `Hs` RMSE by **`-26.5%`** (`0.457 m → 0.336 m`) and fixes interval under-coverage (`73.5% → 81.4%` Cov80).
+  * **Held-Out Regional Coastal Waves (`2025–2026`, `DM p <= 0.0094`):** Cuts `Hs` RMSE by **`-48.3%`** in NW Europe (`0.453 → 0.234 m`, `-42.2%` Virtual Buoy), **`-48.0%`** in Pacific Islands, and **`-40.8%`** in Australia; cuts probabilistic CRPS **`-43.9%`** (`-53.3%` vs bias-corrected) and spectral $T_e$ error **`-29.1%`**.
+  * **Rogue/Max Wave $H_{\max}$ (`502,462` buoy pairs):** Forristall + Miche breaking cuts RMSE **`-35.0%`** (`0.789 → 0.513 m`) and high bias **`-66.4%`** (`+0.566 → +0.190 m`) vs. classic Rayleigh.
+  * **Storm Surge (`219k` global port pairs):** Cuts RMSE **`-28.5%`** vs. Inverse-Barometer physics (`0.141 → 0.101 m`, `90.3%` flood hit rate) and **`-41.1%`** vs. persistence at +72h in North America.
+  * **Coastal Energy Site Screening (`15,763` sites):** Cuts US AEP MAPE **`-46.6%` vs. ERA5** (`11.2% → 6.0%`), global 9-basin energy error **`-53.4%` vs. WAM025** (`26.2% → 12.2%`), and short-record 50-year $H_{s,50}$ error **`-43.8%`** (`14.8% → 8.3%`).
+
+---
+
 ## Included Applications
 
 ### 1. 72-Hour & 10-Day (`240h`) Wave, Surge & Vessel RAO Forecast (`ocean-wave-demo/`)
@@ -13,7 +26,7 @@ Interactive global coastal wave forecasting, storm-surge monitoring, and wave en
 * **Marine Spatial, Political & Indigenous Layers (`⚖ Layers`) + Fleet Watchlist:** Overlay US NOAA ENC + IMO TSS shipping corridors, coastal First Nations/Tribal FPIC consultation lands, global WDPA/NOAA/CPCAD MPAs, global submarine cables, and MarineCadastre AIS directly on the Forecast Map; evaluate 5 offshore vessel RAO curves (`24m CTV`, `SOV W2W`, `Heavy-Lift Crane`, `Cable-Lay`, `Work-Class ROV`) or custom vessel RAO CSVs inside **★ Watchlist**, calibrate private buoys via CSV, inspect empirical 22-buoy $H_{\max}$ + 10-basin validation in **Skill**, and export CSV / GeoJSON / EOC briefs.
 
 ### 2. Global WEC Site Selection Atlas (`site-selection/site_atlas.html`)
-* **Multi-Region Resource Screening:** Interactive atlas spanning **15,763 mapped coastal sites** across **15 regions (North America + 9 global basins)** using bias-corrected US 200 m hindcasts, AI Downscaling v2 (CA/AK), and **9-Basin AI Coastal Downscaling v2 + multi-decade (`1974–2026`) anchored $H_{s,50}$ extremes** (`94`-buoy LOSO `|J err|`: `0.262 → 0.123`).
+* **Multi-Region Resource Screening:** Interactive atlas spanning **15,763 mapped coastal sites** across **15 regions (North America + 9 global basins)** using bias-corrected US 200 m hindcasts, AI Downscaling v2 (CA/AK), and **9-Basin AI Coastal Downscaling v2 + multi-decade (`1974–2026`) anchored $H_{s,50}$ extremes** (`94`-buoy LOSO `|J err|`: `0.262 → 0.122`, `-53.4%`).
 * **Wait-on-Weather Persistence, Seabed Screening & Bankable IEC/DNV Dossier:** Quantifies contiguous `>= 12h` (Summer vs. Winter) and `>= 24h` workable weather windows, morphodynamic seabed/anchor classes, **RM3 / RM5 / RM6 / PB10** + custom CSV WEC economics, and opens a one-click **Bankable Site Dossier (IEC TS 62600-101 / DNV-RP-C205)** featuring 50-yr & 100-yr `IFORM` `(Tp, Hs)` contours, `Hs × Te` scatter matrix, directional wave rose, `P50/P75/P90` AEP waterfall, and PDF/JSON exports.
 * **Marine Spatial Planning Overlays:** Esri Ocean/Satellite basemaps alongside **NOAA + TeleGeography Global Submarine Cables (`2,391` segments offline)**, **NOAA + Canada CPCAD + UNEP-WCMC WDPA Global Marine Protected Areas (`4,535` MPAs)**, vessel traffic layers, and CSV / GeoJSON exports.
 
