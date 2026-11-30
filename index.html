@@ -233,6 +233,26 @@
       color: var(--ink);
     }
     .ok { color: var(--good); font-weight: 600; }
+    .tour-ring {
+      position: fixed; z-index: 2200; pointer-events: none; border-radius: 12px;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 9999px rgba(2, 6, 15, 0.56), 0 0 22px rgba(56, 189, 248, 0.55);
+      transition: all 0.22s ease;
+    }
+    .tour-card {
+      position: fixed; z-index: 2210; width: min(24.5rem, calc(100vw - 24px));
+      background: var(--surface); color: var(--ink); border: 1px solid var(--accent);
+      border-radius: 14px; padding: 15px 16px; box-shadow: var(--card-shadow);
+    }
+    .tour-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .tour-step-badge { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+    .tour-card h3 { margin: 0 0 6px; font-size: 1.04rem; }
+    .tour-card p { margin: 0 0 8px; font-size: 0.88rem; color: var(--list-ink); line-height: 1.5; }
+    .tour-opt-box { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); font-size: 0.82rem; line-height: 1.45; margin-bottom: 10px; }
+    .tour-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tour-dots { display: flex; gap: 5px; align-items: center; }
+    .tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); display: block; }
+    .tour-dots i.on { background: var(--accent); width: 14px; border-radius: 99px; }
     footer {
       margin-top: 20px;
       color: var(--muted);
@@ -259,6 +279,7 @@
           </div>
           <button class="btn" id="docsBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Open User Manual, Quick Intro Email &amp; Elevator Pitch">📖 Manual &amp; Pitch</button>
           <button class="btn" id="themeBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Toggle light / dark mode">☀ Light</button>
+          <button class="btn" id="tourBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Guided walkthrough of page features &amp; optimal benchmarks">? Tour</button>
         </div>
       </div>
       <h1>Wave Prediction &amp; Offshore Energy Suite</h1>
@@ -268,7 +289,7 @@
     </header>
 
     <section class="grid">
-      <article class="card">
+      <article class="card" id="cardForecast">
         <div>
           <div class="card-kicker">Product 1 · Real-Time, 10-Day &amp; Fleet Operations</div>
           <h2>Wave, Surge &amp; Vessel RAO Forecast (72h + 10-Day)</h2>
@@ -277,7 +298,7 @@
             and coastal total water level (tide + AI surge + Stockdon R<sub>2%</sub> wave runup) worldwide.
           </p>
           <ul>
-            <li><strong>Global Live Coverage:</strong> <strong>229 buoys (185+ live physical sensors), 44 global tide gauges &amp; 53 offshore hotspots</strong> across <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179+ intl &amp; 53 NA/DFO 1974–2026 buoys</strong>, <strong>36 tide gauges</strong>, <strong>104 IMOS altimetry tiles</strong>, <strong>ERA5/SST</strong> &amp; <strong>STOFS-2D</strong>), opening by default in <strong>Wave Energy (kW/m)</strong> view</li>
+            <li><strong>Global Live Coverage:</strong> <strong>229 buoys (185+ live physical sensors), 44 global tide gauges &amp; 53 offshore hotspots</strong> across <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179+ intl &amp; 53 NA/DFO 1974–2026 buoys</strong>, <strong>36 tide gauges</strong>, <strong>104 IMOS altimetry tiles</strong>, <strong>ERA5/SST</strong> &amp; <strong>STOFS-2D</strong>), opening on <strong>Esri Satellite</strong> in <strong>Wave Energy (kW/m)</strong> view with a first-visit walkthrough</li>
             <li><strong>Political, Indigenous &amp; Maritime Layers (<code>⚖ Layers</code>):</strong> Toggle US NOAA ENC &amp; IMO TSS shipping corridors, coastal First Nations/Tribal FPIC territories, global WDPA/NOAA/CPCAD MPAs, global submarine cables, AIS vessel traffic, and live NWS/ECCC warnings on the forecast map</li>
             <li><strong>10-Day (<code>240h</code>) Mobilization &amp; Vessel RAO Dispatch:</strong> evaluate 5 vessel RAO curves (24m CTV, SOV W2W, Crane HLV, Cable-Lay, ROV) or custom RAO CSVs, track fleets in <em>★ Watchlist</em>, click anywhere offshore for an <em>AI-simulated Virtual Buoy</em>, and switch <code>--source noaa</code> for 100% public-domain global feeds</li>
             <li><strong>EOC &amp; Coastal Flooding:</strong> adjustable Stockdon R<sub>2%</sub> foreshore slope, CSV/GeoJSON export, Print EOC Brief &amp; empirical 22-buoy H<sub>max</sub> verification in <em>Skill</em></li>
@@ -300,7 +321,7 @@
         </div>
       </article>
 
-      <article class="card">
+      <article class="card" id="cardAtlas">
         <div>
           <div class="card-kicker">Product 2 · Resource &amp; Techno-Economics</div>
           <h2>Global WEC Site Selection Atlas</h2>
@@ -399,7 +420,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 4px">Why It Wins, User Manual, Quick Email Intro &amp; Elevator Pitch</h3>
-          <p class="sub" style="margin:0">Auto-synced 2026-11-30 06:09 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · -26.5% Live NWP / Up to -48% Coastal RMSE</p>
+          <p class="sub" style="margin:0">Auto-synced 2026-11-30 06:39 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · -26.5% Live NWP / Up to -48% Coastal RMSE</p>
         </div>
         <div class="actions" style="margin:0">
           <button class="btn" type="button" id="tabBtnWhy" data-doc-tab="why" style="padding:6px 11px;font-size:0.84rem">Why It Wins (Benchmarks)</button>
@@ -412,7 +433,7 @@
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px"><div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)"><div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--amber);margin-bottom:4px">1 · The Problem It Solves</div><div style="font-size:0.86rem;color:var(--list-ink)">Coarse <b>25–50 km</b> ocean grids (GFS-Wave, ERA5, WAM025) miss coastal shoaling &amp; shelter by <b>25–45%</b>; <b>99%</b> of coastlines lack wave buoys; Rayleigh H<sub>max</sub> over-predicts peaks by <b>+0.57 m</b>; and operators juggle 4 separate weather, RAO, Indigenous/MPA/shipping GIS, and LCOE tools.</div></div><div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)"><div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--accent);margin-bottom:4px">2 · Data &amp; Physics-AI Breakthrough</div><div style="font-size:0.86rem;color:var(--list-ink)">Zero synthetic waves: fuses <b>1974–2026</b> buoys (<b>11,100,843</b> intl hrs + <b>2.89M</b> spectral T<sub>e</sub> rows) &amp; <b>41-yr 18-mission IMOS altimetry</b> (<b>5,504,840</b> pts) with <b>coordinate-free</b> 36-azimuth GEBCO shelter, PM partitioning &amp; SST air–sea stability — compiled to L2-cached pure NumPy in <b>~12.3 ms/station</b> (100% public-domain <code>--source noaa</code>).</div></div><div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)"><div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--good);margin-bottom:4px">3 · Verified Edge Over Existing Models</div><div style="font-size:0.86rem;color:var(--list-ink)">Cuts live NWP wave RMSE <b>-26.5%</b> (0.457→0.336 m; <b>81.4%</b> Cov80), held-out coastal wave RMSE up to <b>-48%</b> (EU/PAC), CRPS <b>-44%</b>, H<sub>max</sub> error <b>-35%</b> vs Rayleigh, global surge <b>-29%</b> vs IBE, and coastal energy error <b>-47%</b> vs ERA5 / <b>-53%</b> vs WAM025.</div></div></div><div class="table-wrap"><table><thead><tr><th>Benchmark Domain</th><th>Existing Baseline / Formula</th><th>Our Verified Result</th><th>Quantitative Margin</th></tr></thead><tbody><tr><td>Live Operational NWP (5,537 real-time pairs)</td><td>Raw global NWP (0.457 m RMSE, 73.5% Cov80)</td><td class="mono">0.336 m RMSE, 81.4% Cov80</td><td class="ok">-26.5% live wave error + fixes interval under-coverage</td></tr><tr><td>Held-Out Coastal Wave RMSE (2025–2026, DM p &lt;= 0.0094)</td><td>Raw coarse wave grid (EU 0.453 m, PAC 0.325 m, AU 0.346 m)</td><td class="mono">Buoy 0.234 m (EU) / 0.169 m (PAC) / 0.205 m (AU)</td><td class="ok">-48.3% EU (-42.2% Virtual), -48.0% PAC, -40.8% AU</td></tr><tr><td>Probabilistic Skill &amp; Spectral Period Te (45 NA buoys)</td><td>Raw NWP (CRPS 0.1733, Te MAE 0.610 s) &amp; Bias-Corr (0.2081)</td><td class="mono">+1h 0.149 m, CRPS 0.0972, Te MAE 0.433 s</td><td class="ok">-38.4% +1h Hs, -43.9% CRPS (-53.3% vs Bias-Corr), -29.1% Te MAE</td></tr><tr><td>Maximum / Rogue Wave Hmax (502,462 pairs / 22 buoys)</td><td>Classic Rayleigh formula (0.789 m RMSE, +0.566 m high bias)</td><td class="mono">Forristall + Miche 0.78d (0.513 m RMSE, +0.190 m bias)</td><td class="ok">-35.0% Hmax RMSE, -66.4% bias, 95.9% P90 safety</td></tr><tr><td>Coastal &amp; Global Storm Surge (219,326 intl port pairs)</td><td>Persistence (0.137 m intl / 0.153 m NA +72h) &amp; Inverse-Barometer (0.141 m)</td><td class="mono">Global Surge AI 0.101 m (NA +72h 0.090 m)</td><td class="ok">-26.1% vs Persist, -28.5% vs IBE (-41.1% NA +72h), 90.3% hit rate</td></tr><tr><td>WEC Energy Resource Screening (4,089 US + 94 Intl buoys)</td><td>Raw ERA5 US (11.2% AEP MAPE) &amp; Raw WAM025 Intl (26.2% err)</td><td class="mono">US 6.0% MAPE, Intl 12.2% energy err</td><td class="ok">-46.6% vs ERA5 (-42.1% Hs50 RMSE), -53.4% vs WAM025</td></tr><tr><td>Short-Record 50-Yr Extreme Hs,50 (117 LOSO sites)</td><td>3-yr Gumbel tail (14.8% median extreme error)</td><td class="mono">133 multi-decade (1974–2026) anchors (8.3% error)</td><td class="ok">-43.8% extreme wave design error</td></tr><tr><td>Nearshore Inference Speed &amp; Permitting Workflow</td><td>SWAN/WW3 meshes (min–hrs) + 4 disconnected weather/GIS/RAO/LCOE tools</td><td class="mono">L2-cached NumPy (~12.3 ms/station, &gt;80 stn/s) + 1 unified suite</td><td class="ok">&gt;10,000× faster point speed + zero-install &amp; --source noaa clean</td></tr></tbody></table></div>
       </div>
       <div id="docPaneUser" data-doc-pane="user" hidden style="margin-top:14px;font-size:0.9rem;color:var(--list-ink)">
-        <ul><li><b>Wave Energy Default Map:</b> <a href="ocean-wave-demo/index.html" style="color:var(--accent)">Launch Global Map</a> opens in calibrated <b>Wave Energy (kW/m)</b> mode across <b>229 official buoys</b> (181 live physical feeds), <b>44 tide gauges</b>, and <b>53 AI-simulated Virtual Buoy presets</b> (72h hourly + 10-day mobilization).</li><li><b>Real Buoys vs. Virtual Buoys:</b> Solid markers are real government moorings (incl. 10 Taiwan CWA buoys in the South China Sea/Taiwan Strait and 7 WMO PIRATA/RAMA Brazil/West Africa/Indian Ocean moorings). Dashed cyan markers &amp; map crosshair clicks are <b>AI-simulated Virtual Buoys</b> (zero physical buoy in the water) built from GEBCO depth, 36-azimuth shelter &amp; 10-basin HGB models. <i>Why few South America / Africa / SE Asia buoys?</i> Many WMO dots there are seafloor DART tsunami-only pressure sensors, while CSIR/SHOA/PNBOIA/ASEAN lack open API/ERDDAP feeds — so our SA/ZA/IN basins validate on 41-year IMOS satellite altimetry + newly linked CWA/PIRATA/RAMA moorings.</li><li><b>Political, Indigenous &amp; Maritime Layers (<code>⚖ Layers</code>):</b> Toggle <b>220</b> NOAA/IMO shipping lanes, <b>1,180</b> coastal US/Canada Indigenous boundaries (&le;60 km, FPIC flag + global Sea Country notice), <b>620</b> global MPAs, <b>2,391</b> submarine cables, and AIS traffic — screened automatically inside every buoy drawer.</li><li><b>Fleet RAO &amp; IEC/DNV Dossiers:</b> Evaluate 5 Vessel RAO curves (+ custom CSV) in <i>★ Watchlist</i>, adjust Stockdon R<sub>2%</sub> slope, or open <a href="site-selection/site_atlas.html" style="color:var(--teal)">Site Selection Atlas</a> (15,763 coastal sites) to export 50/100-yr IFORM &amp; P50/P75/P90 Bankable Dossiers.</li></ul>
+        <ul><li><b>Esri Satellite Default, Wave Energy View &amp; Guided Tour (<code>? Tour</code>):</b> Both <a href="ocean-wave-demo/index.html" style="color:var(--accent)">Forecast Map</a> and <a href="site-selection/site_atlas.html" style="color:var(--teal)">Site Atlas</a> open on <b>Esri Satellite</b> (with bottom-right/top-right switching to Esri Ocean bathymetry or Offline coastlines) and launch a first-visit walkthrough showing layer controls, <b>A−/A/A+</b> fonts, <b>Light/Dark</b> theme, buoy chart reading &amp; optimal targets (<b>20–70 kW/m</b> WEC flux vs. green <b>GO</b> RAO windows).</li><li><b>Real Buoys vs. Virtual Buoys:</b> Solid markers are real government moorings (incl. 10 Taiwan CWA buoys in the South China Sea/Taiwan Strait and 7 WMO PIRATA/RAMA Brazil/West Africa/Indian Ocean moorings). Dashed cyan markers &amp; map crosshair clicks are <b>AI-simulated Virtual Buoys</b> (zero physical buoy in the water) built from GEBCO depth, 36-azimuth shelter &amp; 10-basin HGB models. <i>Why few South America / Africa / SE Asia buoys?</i> Many WMO dots there are seafloor DART tsunami-only pressure sensors, while CSIR/SHOA/PNBOIA/ASEAN lack open API/ERDDAP feeds — so our SA/ZA/IN basins validate on 41-year IMOS satellite altimetry + newly linked CWA/PIRATA/RAMA moorings.</li><li><b>Political, Indigenous &amp; Maritime Layers (<code>⚖ Layers</code>):</b> Toggle <b>220</b> NOAA/IMO shipping lanes, <b>1,180</b> coastal US/Canada Indigenous boundaries (&le;60 km, FPIC flag + global Sea Country notice), <b>620</b> global MPAs, <b>2,391</b> submarine cables, and AIS traffic — screened automatically inside every buoy drawer.</li><li><b>Fleet RAO &amp; IEC/DNV Dossiers:</b> Evaluate 5 Vessel RAO curves (+ custom CSV) in <i>★ Watchlist</i>, adjust Stockdon R<sub>2%</sub> slope, or open <a href="site-selection/site_atlas.html" style="color:var(--teal)">Site Selection Atlas</a> (15,763 coastal sites) to export 50/100-yr IFORM &amp; P50/P75/P90 Bankable Dossiers.</li></ul>
         <p class="sub" style="margin:8px 0 0">Full repository editions: <span class="mono">docs/USER_MANUAL.md</span> · <span class="mono">technical writing/Wave_Suite_User_Manual.docx</span> · <span class="mono">docs/MODEL_AND_VALIDATION_MANUAL.md</span></p>
       </div>
       <div id="docPaneEmail" data-doc-pane="email" hidden style="margin-top:14px">
@@ -512,7 +533,88 @@ Best regards,
       applyFont(savedFont);
       if (btn) btn.onclick = () => apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
       document.querySelectorAll('.fbtn[data-font]').forEach(b => { b.onclick = () => applyFont(b.dataset.font); });
+
+      let tourIdx = -1;
+      const HOME_TOUR = [
+        {
+          target: '#prefBar',
+          title: '1 · Font Size, Color Theme & Guides',
+          body: 'Use <b>A− / A / A+</b> for compact or large typography and <b>☀ Light / ☾ Dark</b> to switch themes — your settings stay synced across the Landing Page, Forecast Map, and Site Atlas.',
+          opt: 'Click <b>📖 Manual &amp; Pitch</b> anytime to jump to benchmarks, email templates, or replay this guide via <b>? Tour</b>.',
+        },
+        {
+          target: '#cardForecast',
+          title: '2 · Wave Forecast Map (Esri Satellite + Wave Energy)',
+          body: 'Opens on <b>Esri Satellite</b> imagery in <b>Wave Energy (kW/m)</b> mode across 229 official buoys, 44 tide gauges &amp; 53 AI Virtual Buoys — with its own guided tour pointing out map layers, live buoy chart reading &amp; GO/NO-GO windows.',
+          opt: '<b>Optimal Wave Energy Target:</b> Look for offshore corridors at <b>20–70 kW/m</b> (H<sub>s</sub> 1.5–4.5 m, T<sub>e</sub> 7–13 s); green <b>GO</b> strips show safe vessel O&amp;M windows.',
+        },
+        {
+          target: '#cardAtlas',
+          title: '3 · Global WEC Site Selection Atlas (15,763 Sites)',
+          body: 'Also opens on <b>Esri Satellite</b> to rank coastal sites by LCOE ($/kWh), <b>40–100 m</b> mooring depth, Wait-on-Weather maintenance windows, MPAs, submarine cables &amp; <b>IEC/DNV Bankable Dossiers</b>.',
+          opt: '<b>Optimal Screening Band:</b> Depth <b>40–100 m</b>, shore <b>&le;60 km</b>, 50-yr storm <b>H<sub>s,50</sub> &lt; 11–12 m</b> &amp; <b>&ge;25–40 workable 24h windows/yr</b>.',
+        },
+        {
+          target: '#docsSection',
+          title: '4 · Benchmarks, User Guide, Email & Elevator Pitch',
+          body: 'Switch tabs here to compare <b>Why It Wins</b> head-to-head metrics against ERA5 / WAM025 / Rayleigh / Raw NWP, read the <b>User Guide</b>, or 1-click copy outreach emails and pitches.',
+        },
+      ];
+      function closeTour(markDone) {
+        const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
+        if (ring) ring.hidden = true;
+        if (card) card.hidden = true;
+        if (markDone) { try { localStorage.setItem('wave_home_tour_v1', '1'); } catch (_) {} }
+        tourIdx = -1;
+      }
+      function placeTour() {
+        const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
+        if (!ring || !card || tourIdx < 0 || tourIdx >= HOME_TOUR.length) return;
+        const st = HOME_TOUR[tourIdx], el = document.querySelector(st.target);
+        if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        const b = el ? el.getBoundingClientRect() : null, pad = 6;
+        if (b && b.width > 0) {
+          ring.hidden = false;
+          ring.style.left = Math.max(4, b.left - pad) + 'px';
+          ring.style.top = Math.max(4, b.top - pad) + 'px';
+          ring.style.width = Math.min(window.innerWidth - 8, b.width + pad * 2) + 'px';
+          ring.style.height = Math.min(window.innerHeight - 8, b.height + pad * 2) + 'px';
+        } else ring.hidden = true;
+        const isLast = tourIdx === HOME_TOUR.length - 1;
+        card.innerHTML = `<div class="tour-top"><span class="tour-step-badge">Suite Walkthrough · Step ${tourIdx + 1} of ${HOME_TOUR.length}</span><button type="button" id="tourCloseX" style="border:0;background:none;color:var(--muted);font-size:1.3rem;cursor:pointer" aria-label="Close">×</button></div>`
+          + `<h3>${st.title}</h3><p>${st.body}</p>`
+          + (st.opt ? `<div class="tour-opt-box">${st.opt}</div>` : '')
+          + `<div class="tour-foot"><div class="tour-dots">${HOME_TOUR.map((_, k) => `<i${k === tourIdx ? ' class="on"' : ''}></i>`).join('')}</div>`
+          + `<div class="actions" style="margin:0"><button class="btn" type="button" id="tourSkip" style="padding:5px 10px;font-size:0.82rem">Skip</button>${tourIdx > 0 ? '<button class="btn" type="button" id="tourPrev" style="padding:5px 10px;font-size:0.82rem">Back</button>' : ''}<button class="btn primary" type="button" id="tourNext" style="padding:5px 11px;font-size:0.82rem">${isLast ? 'Finish' : 'Next →'}</button></div></div>`;
+        card.hidden = false;
+        const cw = card.offsetWidth || 360, ch = card.offsetHeight || 220, vw = window.innerWidth, vh = window.innerHeight;
+        let left = Math.round((vw - cw) / 2), top = Math.round((vh - ch) / 2);
+        if (b && b.width > 0) {
+          if (b.bottom + ch + 18 < vh) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(b.left))); top = Math.round(b.bottom + 12); }
+          else if (b.top - ch - 18 > 8) { left = Math.max(12, Math.min(vw - cw - 12, Math.round(b.left))); top = Math.round(b.top - ch - 12); }
+          else { left = Math.max(12, Math.min(vw - cw - 12, Math.round((vw - cw) / 2))); top = 16; }
+        }
+        card.style.left = left + 'px'; card.style.top = top + 'px';
+        const cx = document.getElementById('tourCloseX'), sk = document.getElementById('tourSkip'), pv = document.getElementById('tourPrev'), nx = document.getElementById('tourNext');
+        if (cx) cx.onclick = () => closeTour(true);
+        if (sk) sk.onclick = () => closeTour(true);
+        if (pv) pv.onclick = () => startTour(tourIdx - 1);
+        if (nx) nx.onclick = () => (isLast ? closeTour(true) : startTour(tourIdx + 1));
+      }
+      function startTour(idx) {
+        if (idx < 0 || idx >= HOME_TOUR.length) { closeTour(true); return; }
+        tourIdx = idx;
+        try { localStorage.setItem('wave_home_tour_v1', '1'); } catch (_) {}
+        placeTour();
+      }
+      const tBtn = document.getElementById('tourBtn');
+      if (tBtn) tBtn.onclick = () => startTour(0);
+      window.addEventListener('resize', () => { if (tourIdx >= 0) placeTour(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tourIdx >= 0) closeTour(true); });
+      try { if (!localStorage.getItem('wave_home_tour_v1')) setTimeout(() => startTour(0), 350); } catch (_) {}
     })();
   </script>
+  <div class="tour-ring" id="tourRing" hidden aria-hidden="true"></div>
+  <div class="tour-card" id="tourCard" hidden role="dialog" aria-modal="false"></div>
 </body>
 </html>

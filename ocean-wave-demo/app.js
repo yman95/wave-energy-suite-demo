@@ -136,7 +136,7 @@
   // ---------- map
   const map = L.map('map', { zoomControl: false, worldCopyJump: true, minZoom: 2 }).setView([22, -25], 2);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
-  // Basemap: bundled offline coastlines (Natural Earth, public domain) - no API key, works from file://
+  // Basemap: Esri Satellite (default when online) + bundled offline Natural Earth coastlines fallback
   const offline = L.layerGroup();
   let landGeo = null, lakesGeo = null, countriesGeo = null;
   if (window.BASEMAP) {
@@ -144,7 +144,21 @@
     lakesGeo = L.geoJSON(window.BASEMAP.lakes, { interactive: false, style: { fillColor: '#050a12', fillOpacity: 1, color: '#3a4a60', weight: 0.5 } }).addTo(offline);
     countriesGeo = L.geoJSON(window.BASEMAP.countries, { interactive: false, style: { fill: false, color: '#64748b', weight: 0.7, dashArray: '3 3' } }).addTo(offline);
   }
-  offline.addTo(map);
+  const esriOcean = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
+    { attribution: 'Esri, GEBCO, NOAA, Garmin', maxZoom: 13 });
+  const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { attribution: 'Esri, Maxar, Earthstar Geographics', maxZoom: 18 });
+  let satLoaded = false, satErrs = 0;
+  esriSat.on('tileload', () => { satLoaded = true; });
+  esriSat.on('tileerror', () => {
+    satErrs += 1;
+    if (!satLoaded && satErrs >= 6 && map.hasLayer(esriSat)) {
+      map.removeLayer(esriSat);
+      if (!map.hasLayer(offline)) offline.addTo(map);
+    }
+  });
+  if (navigator.onLine !== false) esriSat.addTo(map);
+  else offline.addTo(map);
   const isLight = () => document.documentElement.dataset.theme === 'light';
   let mode = 'energy', hi = 0, selected = null, virtualMode = false, virtualPin = null;
   const markers = {}, vMarkers = {}, gaugeMarkers = {};
@@ -212,11 +226,6 @@
   const aisUrl = DL.ais_tile_url || 'https://coast.noaa.gov/arcgis/rest/services/MarineCadastre/AISVesselTransitCounts2025/MapServer/tile/{z}/{y}/{x}';
   const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.62 });
 
-  // Optional online layers - both keyless
-  const esriOcean = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
-    { attribution: 'Esri, GEBCO, NOAA, Garmin', maxZoom: 13 });
-  const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    { attribution: 'Esri, Maxar, Earthstar Geographics', maxZoom: 18 });
   const DECISION_OVERLAYS = [
     { key: 'lanes', label: 'Shipping Lanes & IMO TSS', sw: '#f97316', layer: shipLaneLayer, cnt: (DL.shipping_lanes || []).length, note: 'NOAA ENC fairways + IMO chokepoint TSS' },
     { key: 'indig', label: 'Indigenous & Tribal Lands (US/CA Coast)', sw: '#a855f7', layer: indigLayer, cnt: (DL.indigenous && DL.indigenous.points || []).length, note: 'Coastal First Nations, Inuit & Tribal lands (<=60 km)' },
@@ -226,7 +235,7 @@
     { key: 'alerts', label: 'NWS & ECCC Hazard Polygons', sw: '#fb923c', layer: alertLayer, cnt: alerts.length, note: 'Active live marine/flood/tsunami polygons' },
   ];
   L.control.layers(
-    { 'Offline coastlines': offline, 'Esri Ocean (bathymetry, online)': esriOcean, 'Esri Satellite (online)': esriSat },
+    { 'Esri Satellite (online)': esriSat, 'Esri Ocean (bathymetry, online)': esriOcean, 'Offline coastlines': offline },
     {
       'Shipping Lanes & IMO TSS': shipLaneLayer,
       'Indigenous Territories (US/CA Coast)': indigLayer,
@@ -237,6 +246,7 @@
     },
     { position: 'bottomright', collapsed: true }
   ).addTo(map);
+  map.on('baselayerchange', () => { if (Object.keys(markers).length) refresh(); });
   map.attributionControl.addAttribution('Coastlines: Natural Earth · Constraints: NOAA, WDPA, NRCan/US Census, TeleGeography');
 
   function syncLayersPop() {
@@ -354,8 +364,9 @@
   }
   function color(v) { return mode === 'sea' ? ramp(HS_STOPS, v) : mode === 'energy' ? ramp(P_STOPS, v) : LVL[v].c; }
   function refresh() {
-    const borderCol = isLight() ? '#ffffff' : '#0b1220';
-    const selCol = isLight() ? '#0f172a' : '#fff';
+    const onSat = map.hasLayer(esriSat);
+    const borderCol = (onSat || isLight()) ? 'rgba(248,250,252,0.88)' : '#0b1220';
+    const selCol = isLight() && !onSat ? '#0f172a' : '#ffffff';
     const hArr = activeH();
     if (hi >= hArr.length) hi = hArr.length - 1;
     const curLead = hArr[hi] || 1;
@@ -529,8 +540,9 @@
       $('legalModal').hidden = true;
     };
   }
-  if ($('legalBtn')) $('legalBtn').onclick = () => openLegalModal(legalMuted());
-  if (!legalMuted()) openLegalModal(false);
+  if ($('legalBtn')) $('legalBtn').onclick = () => { if (typeof closeTour === 'function') closeTour(false); openLegalModal(legalMuted()); };
+  const isTourFirstVisit = () => { try { return !localStorage.getItem('wave_forecast_tour_v1'); } catch (_) { return false; } };
+  if (!legalMuted() && !isTourFirstVisit()) openLegalModal(false);
 
   // Optional REST API backend (auto-enabled on api/server.py via WAVE_API_AUTO or user URL)
   const apiCfg = { url: '', key: '', live: false, info: null };
@@ -1035,6 +1047,12 @@
       if (lo.wtmp != null) parts.push(`SST ${lo.wtmp.toFixed(1)}°C${lo.atmp != null ? ` · Air ${lo.atmp.toFixed(1)}°C` : ''}`);
       if (parts.length) html += `<div class="chips" style="margin-top:6px"><span class="chip" style="border-color:rgba(56,189,248,.35)">Sensor @ ${fmtT(new Date(lo.t))}: ${parts.join(' · ')}</span></div>`;
     }
+    html += `<details class="opt-guide"><summary>💡 Quick Guide: How to Read Buoy Data &amp; What’s Optimal</summary>
+      <div class="opt-grid">
+        <div><b>Chart Lines:</b> Solid line = AI median (<b>P50</b>); shaded ribbon = calibrated <b>P10–P90</b> (80% interval); <b>●</b> dots = real buoy obs; dashed gold = Forristall <b>H<sub>max</sub></b>; purple = swell.</div>
+        <div><b>Optimal for Wave Energy (WEC):</b> Peak-efficiency zones typically see <b>20–70 kW/m</b> flux, <b>H<sub>s</sub> 1.5–4.5 m</b> &amp; period <b>T<sub>e</sub> 7–13 s</b> (≥25 kW/m commercial grade; &gt;100 kW/m triggers storm survival mode).</div>
+        <div><b>Optimal for Safe Vessel O&amp;M (GO):</b> Green bar segments mean P90 H<sub>s</sub> stays under vessel RAO limits — <b>24m CTV</b> &le;1.4–1.7 m (≥6h); <b>SOV W2W</b> &le;2.1–3.0 m (≥12h); <b>Crane HLV / Cable-Lay</b> &le;1.0–1.8 m, <b>cross-sea &lt;45°</b>, steepness &lt;0.045 &amp; current &lt;1.2 m/s.</div>
+      </div></details>`;
     const pipLatLon = (la, lo, ring) => {
       let inside = false;
       for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -1410,4 +1428,143 @@
       }
     }
   }
+
+  // ---------- First-Visit Interactive Feature & Optimal-Reading Tour (? Tour)
+  let tourIdx = -1, tourOpenedDrawer = false;
+  function closeTour(markDone) {
+    if ($('tourRing')) $('tourRing').hidden = true;
+    if ($('tourCard')) $('tourCard').hidden = true;
+    if (markDone) {
+      try {
+        localStorage.setItem('wave_forecast_tour_v1', '1');
+        sessionStorage.setItem('wave_legal_sess', LEGAL_VER);
+      } catch (_) {}
+    }
+    if (tourOpenedDrawer && !$('drawer')?.hidden) {
+      $('drawer').hidden = true; document.body.classList.remove('drawer-open');
+      selected = null; refresh();
+    }
+    tourOpenedDrawer = false;
+    tourIdx = -1;
+  }
+  const TOUR_STEPS = [
+    {
+      target: '.modes',
+      title: '1 · Map Views & Real vs. Virtual Markers',
+      body: 'Maps open on <b>Esri Satellite</b> in <b>Wave Energy (kW/m)</b> mode. Switch anytime to <b>Sea state (H<sub>s</sub>)</b> or <b>Coastal warning</b>. Solid dots are <b>official ocean buoys</b>; dashed cyan rings are <b>AI-simulated Virtual Buoys</b> (click <i>Virtual Buoy</i> then anywhere offshore); white dots are tide gauges.',
+      opt: '<b>Optimal Wave Energy Band:</b> Bright magenta/orange offshore belts (~20–70 kW/m) mark prime commercial WEC regimes.<br><small style="color:var(--muted)">Decision-support tool only — always verify life-safety actions against official NWS/NOAA/ECCC/BOM warnings (click <i>Notice</i> anytime).</small>',
+    },
+    {
+      target: '#layersBtn',
+      title: '2 · Switch Map, Permitting & Satellite Layers',
+      body: 'Click <b>⚖ Layers</b> here to toggle <b>Shipping Lanes &amp; IMO TSS</b>, <b>Indigenous/Tribal Territories</b>, <b>MPAs</b>, <b>Submarine Cables</b> &amp; <b>AIS traffic</b>.<br>To switch base maps (<b>Esri Satellite</b> default, <b>Esri Ocean bathymetry</b>, or <b>Offline coastlines</b>), use the <b>layer stack button</b> at the bottom-right corner of the map.',
+      opt: '<b>Permitting Tip:</b> Turn on all 4 regulatory layers inside <b>⚖ Layers</b> before finalizing mooring or cable corridors.',
+    },
+    {
+      target: '#prefBar',
+      title: '3 · Change Font Size & Color Scheme',
+      body: 'Adjust text size with <b>A− / A / A+</b> and switch <b>☀ Light / ☾ Dark</b> themes here — your preference automatically syncs across the Landing Page, Forecast Map, and Site Atlas.',
+      opt: '<b>Also Here:</b> Connect a local Python server via <b>API</b> for live server-side Virtual Buoys, or replay this guide anytime with <b>? Tour</b>.',
+    },
+    {
+      target: '.time-panel',
+      title: '4 · 72h Hourly vs. 10-Day (240h) Timeline',
+      body: 'Press <b>▶</b> to animate waves worldwide, scrub any forecast hour from <b>T+1h</b> to <b>T+72h</b>, or click <b>10d</b> to unlock Day 4–10 (240h) offshore vessel mobilization.',
+      opt: '<b>How to Read Color Scale:</b> Wave energy scales from indigo (calm) → violet/pink (moderate 20–40 kW/m) → orange/gold (&ge;50–100+ kW/m).',
+    },
+    {
+      target: '#drawer',
+      onEnter: () => {
+        if ($('drawer')?.hidden || !selected) {
+          const sampleId = stations['46026'] ? '46026' : (stations['46029'] ? '46029' : Object.keys(stations)[0]);
+          if (sampleId) { tourOpenedDrawer = true; openDrawer(sampleId); }
+        }
+        const dr = $('drawer'); if (dr) dr.scrollTop = 0;
+      },
+      title: '5 · How to Read Live Buoy Charts & Hazards',
+      body: 'Clicking any buoy opens its full panel: <b>✓ Live Physical Sensor</b> chips, validation badge, <b>P50</b> median curve, calibrated <b>P10–P90</b> confidence ribbon, <b>●</b> real buoy obs dots, Forristall <b>H<sub>max</sub></b>, cross-sea angle (&ge;45°), currents &amp; Indigenous/MPA screening.',
+      opt: '<b>Chart Tip:</b> Expand <b>💡 Quick Guide</b> right under the status bar in any drawer for an always-on summary of curves &amp; limits.',
+    },
+    {
+      target: '.go-strip',
+      onEnter: () => {
+        const dr = $('drawer');
+        const gs = dr ? (dr.querySelector('.go-strip') || $('wves')) : null;
+        if (gs) gs.scrollIntoView({ block: 'center', behavior: 'instant' });
+      },
+      title: '6 · What’s Optimal? Wave Energy vs. Vessel GO/NO-GO',
+      body: 'Scroll inside the drawer to <b>Assess a planning window &amp; Vessel RAO</b>. Pick a vessel curve (24m CTV, SOV W2W, Crane HLV, Cable-Lay, ROV) or WEC device to get hourly green <b>GO</b> vs. red <b>NO-GO</b> windows.',
+      opt: '<b>Optimal Benchmarks:</b><br>• <b>WEC Power:</b> 20–70 kW/m, H<sub>s</sub> 1.5–4.5 m, T<sub>e</sub> 7–13 s (&ge;25 kW/m commercial)<br>• <b>Safe Vessel O&amp;M:</b> Green GO bars where P90 H<sub>s</sub> &le; CTV 1.4–1.7 m / SOV 2.1–3.0 m / Crane 1.0–1.8 m &amp; cross-sea &lt;45°. Pin sites with <b>☆ Pin</b> or inspect <b>15,763 sites</b> in <b>Site Atlas ↗</b>.',
+    },
+  ];
+  function placeTourStep() {
+    const ring = $('tourRing'), card = $('tourCard');
+    if (!ring || !card || tourIdx < 0 || tourIdx >= TOUR_STEPS.length) return;
+    const st = TOUR_STEPS[tourIdx];
+    const el = document.querySelector(st.target);
+    const pad = 6;
+    let r = null;
+    if (el && getComputedStyle(el).display !== 'none' && !el.hidden) {
+      const b = el.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) r = b;
+    }
+    if (r) {
+      ring.hidden = false;
+      ring.style.left = Math.max(4, r.left - pad) + 'px';
+      ring.style.top = Math.max(4, r.top - pad) + 'px';
+      ring.style.width = Math.min(window.innerWidth - 8, r.width + pad * 2) + 'px';
+      ring.style.height = Math.min(window.innerHeight - 8, r.height + pad * 2) + 'px';
+    } else {
+      ring.hidden = true;
+    }
+    const isLast = tourIdx === TOUR_STEPS.length - 1;
+    card.innerHTML = `<div class="tour-top"><span class="tour-step-badge">Interactive Guide · Step ${tourIdx + 1} of ${TOUR_STEPS.length}</span><button class="close" id="tourCloseX" type="button" style="position:static;font-size:1.35rem" aria-label="Close tour">×</button></div>`
+      + `<h3 id="tourTitle">${st.title}</h3><p>${st.body}</p>`
+      + (st.opt ? `<div class="tour-opt-box">${st.opt}</div>` : '')
+      + `<div class="tour-foot"><div class="tour-dots">${TOUR_STEPS.map((_, k) => `<i${k === tourIdx ? ' class="on"' : ''}></i>`).join('')}</div>`
+      + `<div class="tour-btns"><button class="exp-btn" id="tourSkip" type="button">Skip</button>${tourIdx > 0 ? '<button class="exp-btn" id="tourPrev" type="button">Back</button>' : ''}<button class="legal-accept" id="tourNext" type="button" style="padding:6px 12px;font-size:0.84rem">${isLast ? 'Finish' : 'Next →'}</button></div></div>`;
+    card.hidden = false;
+    const cw = card.offsetWidth || 360, ch = card.offsetHeight || 260, vw = window.innerWidth, vh = window.innerHeight;
+    let left = Math.round((vw - cw) / 2), top = Math.round((vh - ch) / 2);
+    if (r) {
+      if (r.left > cw + 24) {
+        left = Math.round(r.left - cw - 14);
+        top = Math.max(12, Math.min(vh - ch - 12, Math.round(r.top)));
+      } else if (r.bottom + ch + 18 < vh) {
+        left = Math.max(12, Math.min(vw - cw - 12, Math.round(r.left)));
+        top = Math.round(r.bottom + 12);
+      } else if (r.top - ch - 18 > 8) {
+        left = Math.max(12, Math.min(vw - cw - 12, Math.round(r.left)));
+        top = Math.round(r.top - ch - 12);
+      } else if (vw - r.right > cw + 24) {
+        left = Math.round(r.right + 14);
+        top = Math.max(12, Math.min(vh - ch - 12, Math.round(r.top)));
+      } else {
+        left = Math.max(12, Math.min(vw - cw - 12, Math.round((vw - cw) / 2)));
+        top = Math.max(12, Math.min(vh - ch - 12, Math.round((vh - ch) / 2)));
+      }
+    }
+    card.style.left = left + 'px';
+    card.style.top = top + 'px';
+    if ($('tourCloseX')) $('tourCloseX').onclick = () => closeTour(true);
+    if ($('tourSkip')) $('tourSkip').onclick = () => closeTour(true);
+    if ($('tourPrev')) $('tourPrev').onclick = () => startTour(tourIdx - 1);
+    if ($('tourNext')) $('tourNext').onclick = () => (isLast ? closeTour(true) : startTour(tourIdx + 1));
+  }
+  function startTour(idx) {
+    if (idx < 0 || idx >= TOUR_STEPS.length) { closeTour(true); return; }
+    tourIdx = idx;
+    try { localStorage.setItem('wave_forecast_tour_v1', '1'); sessionStorage.setItem('wave_legal_sess', LEGAL_VER); } catch (_) {}
+    const st = TOUR_STEPS[idx];
+    if (st.onEnter) st.onEnter();
+    placeTourStep();
+  }
+  if ($('tourBtn')) $('tourBtn').onclick = () => startTour(0);
+  window.addEventListener('resize', () => { if (tourIdx >= 0) placeTourStep(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tourIdx >= 0) closeTour(true); });
+  ['wlBtn', 'skillBtn', 'apiBtn'].forEach(id => {
+    const b = $(id);
+    if (b) b.addEventListener('click', () => { if (tourIdx >= 0) closeTour(false); }, true);
+  });
+  if (isTourFirstVisit() && !window.location.hash) setTimeout(() => startTour(0), 450);
 })();

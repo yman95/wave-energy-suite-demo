@@ -53,6 +53,7 @@
   </div>
   <button class="vbtn" id="apiBtn" title="Forecast v2 REST API backend for server-side 10-basin HGB Virtual Buoys">API: Static</button>
   <button class="vbtn" id="themeBtn" title="Toggle light / dark mode">☀ Light</button>
+  <button class="vbtn" id="tourBtn" type="button" title="Interactive walkthrough of map layers, display settings, buoy charts &amp; optimal ranges">? Tour</button>
   <button class="vbtn" id="legalBtn" title="Decision-support notice &amp; mute settings">Notice</button>
 </div>
 
@@ -153,6 +154,9 @@
     </div>
   </div>
 </div>
+
+<div class="tour-ring" id="tourRing" hidden aria-hidden="true"></div>
+<div class="panel tour-card" id="tourCard" hidden role="dialog" aria-modal="false" aria-labelledby="tourTitle"></div>
 
 <script src="lib/leaflet.js"></script>
 <script src="basemap_data.js"></script>
