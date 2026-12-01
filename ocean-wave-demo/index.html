@@ -36,6 +36,7 @@
     <button class="vbtn alert-pill" id="alertBadge" hidden title="Show active NWS &amp; ECCC coastal hazard alerts"></button>
     <button class="vbtn live-pill" id="livePill" hidden title="Rolling 30-day live operational verification &amp; conformal calibration"></button>
     <button class="vbtn" id="wlBtn" title="Multi-site fleet portfolio watchlist &amp; dispatch alerts">★ Watchlist (0)</button>
+    <button class="vbtn" id="opsBtn" title="Port-to-Site vessel transit weather routing &amp; multi-stage campaign Wait-on-Weather charter cost simulator">⛴ Route &amp; Cost</button>
     <button class="vbtn" id="layersBtn" title="Toggle shipping lanes, Indigenous areas, MPAs, submarine cables &amp; AIS">⚖ Layers</button>
     <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for an AI-simulated Virtual Buoy 10-day forecast">Virtual Buoy</button>
     <button class="vbtn" id="skillBtn" title="Model verification &amp; benchmark skill scores">Skill</button>
@@ -130,17 +131,37 @@
         <button class="legal-accept" id="apiSaveBtn" type="button">Test &amp; Save</button>
         <button class="exp-btn" id="apiClearBtn" type="button">Use Static Fallback</button>
       </div>
+      <div class="section" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+        <h3>Private Telemetry Connectors &amp; GIS Endpoints</h3>
+        <div class="window">
+          <label>Sensor Provider<select id="sensorProvSel">
+            <option value="sofar_spotter">Sofar Spotter Buoy API</option>
+            <option value="datawell_waverider">Datawell Directional Waverider</option>
+            <option value="nortek_awac">Nortek AWAC Subsea ADCP</option>
+            <option value="ais_mru">Vessel AIS / MRU Motion Feed</option>
+          </select></label>
+          <label>Sensor ID<input type="text" id="sensorIdIn" value="SPOT-31415"></label>
+          <label class="span2">Reference Station / Site<input type="text" id="sensorStnIn" value="46026"></label>
+        </div>
+        <div class="exp-row">
+          <button class="exp-btn" id="sensorSampleBtn" type="button">Sync Test Packet &amp; Auto-Calibrate</button>
+          <a class="exp-btn" href="/docs" target="_blank" rel="noopener">OpenAPI 3.1 /docs ↗</a>
+          <a class="exp-btn" href="/v1/ogc/wms?SERVICE=WMS&REQUEST=GetCapabilities" target="_blank" rel="noopener">OGC WMS 1.3 ↗</a>
+        </div>
+        <div class="note" id="sensorSyncMsg">Sync live external buoy/ADCP streams into the local SQLite bias-correction store.</div>
+      </div>
     </div>
   </div>
 </div>
 
 <div class="modal-ovl" id="watchlistModal" hidden role="dialog" aria-modal="true" aria-labelledby="wlTitle">
-  <div class="modal-card" style="width:min(64rem, 100%)">
+  <div class="modal-card" style="width:min(68rem, 100%)">
     <button class="close" id="wlClose" aria-label="Close">×</button>
     <h2 id="wlTitle">Fleet Operations Watchlist &amp; Alert Rules</h2>
-    <p class="note">Pin buoys or Virtual Buoys across projects to compare GO/NO-GO dispatch windows, peak P90 H<sub>s</sub> &amp; H<sub>max</sub>, cross-sea risk, and custom threshold alerts side-by-side (synced to <code>/v1/watchlist</code> when connected, or saved locally in static mode).</p>
+    <p class="note">Pin buoys or Virtual Buoys across projects to compare GO/HOLD dispatch windows, joint correlated completion probabilities, peak P90 H<sub>s</sub> &amp; H<sub>max</sub>, and custom threshold alerts side-by-side.</p>
     <div class="exp-row" style="margin-top:8px">
       <button class="exp-btn" id="wlSampleBtn" type="button">Load Sample Global Fleet</button>
+      <button class="exp-btn" id="wlBriefBtn" type="button">📄 05:00 Shift Brief</button>
       <button class="exp-btn" id="wlCsvBtn" type="button">Export Fleet CSV</button>
       <button class="exp-btn" id="wlClearBtn" type="button">Clear All</button>
       <label class="note" style="margin:0 0 0 auto;display:flex;align-items:center;gap:6px">Horizon
@@ -152,6 +173,87 @@
       <h3>Active Threshold Alert Triggers (Live Evaluation)</h3>
       <div id="wlAlertBody"></div>
     </div>
+  </div>
+</div>
+
+<div class="modal-ovl" id="opsModal" hidden role="dialog" aria-modal="true" aria-labelledby="opsTitle">
+  <div class="modal-card" style="width:min(68rem, 100%)">
+    <button class="close" id="opsClose" aria-label="Close">×</button>
+    <h2 id="opsTitle">Port-to-Site Transit Router &amp; Charter WoW Cost Simulator</h2>
+    <div class="ops-tabs" role="tablist">
+      <button class="rbtn active" type="button" data-opstab="route">⛴ A → B Port-to-Site Transit</button>
+      <button class="rbtn" type="button" data-opstab="campaign">💰 Campaign &amp; Charter WoW Cost</button>
+    </div>
+    <div id="opsRoutePane">
+      <div class="window" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+        <label>Staging Port<select id="rtPortSel"></select></label>
+        <label>Target Buoy / Virtual Site<select id="rtDestSel"></select></label>
+        <label>Vessel Class<select id="rtVesSel"></select></label>
+        <label>Nominal Speed (kts)<input type="number" id="rtSpdIn" min="5" max="35" step="0.5" value="22"></label>
+        <label>On-Site Work (h)<input type="number" id="rtWorkIn" min="1" max="72" step="1" value="6"></label>
+      </div>
+      <div class="exp-row">
+        <button class="legal-accept" id="rtRunBtn" type="button">Evaluate Transit &amp; Plot Map Route</button>
+        <button class="exp-btn" id="rtClrMapBtn" type="button">Clear Map Route</button>
+        <button class="exp-btn" id="rtCsvBtn" type="button">Export Route CSV</button>
+      </div>
+      <div id="rtResultBody" style="margin-top:12px"></div>
+    </div>
+    <div id="opsCampaignPane" hidden>
+      <div class="window" style="grid-template-columns:repeat(auto-fit,minmax(155px,1fr))">
+        <label>Target Site<select id="cmpStnSel"></select></label>
+        <label>Vessel Class<select id="cmpVesSel"></select></label>
+        <label>Work Day-Rate ($k/day)<input type="number" id="cmpRateIn" min="5" max="400" step="5" value="65"></label>
+        <label>Standby Rate ($k/day)<input type="number" id="cmpStdIn" min="2" max="300" step="5" value="42"></label>
+        <label>Stage 1 Transit (h / Hs max)<input type="number" id="cmpS1H" min="1" max="48" value="6"></label>
+        <label>Stage 2 Cont. Lift (h)<input type="number" id="cmpS2H" min="1" max="72" value="12"></label>
+        <label>Stage 2 Limit Hs (m)<input type="number" id="cmpS2Lim" min="0.5" max="5" step="0.1" value="1.8"></label>
+        <label>Stage 3 ROV/Test (h)<input type="number" id="cmpS3H" min="1" max="48" value="6"></label>
+      </div>
+      <div class="exp-row">
+        <button class="legal-accept" id="cmpRunBtn" type="button">Run 10-Day Ensemble &amp; 12-Month Calendar</button>
+        <button class="exp-btn" id="cmpCsvBtn" type="button">Export Calendar CSV</button>
+      </div>
+      <div id="cmpResultBody" style="margin-top:12px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ovl" id="mwsModal" hidden role="dialog" aria-modal="true" aria-labelledby="mwsTitle">
+  <div class="modal-card" style="width:min(62rem, 100%)">
+    <button class="close" id="mwsClose" aria-label="Close">×</button>
+    <h2 id="mwsTitle">MWS Decision Sign-Off Certificate &amp; Contractual Downtime Ledger</h2>
+    <p class="note">Freeze an immutable SHA-256 forecast snapshot, 6-DOF roll envelope, joint window probability, and live buoy observation for offshore insurance, HSE compliance, and charter-party Wait-on-Weather claims.</p>
+    <div class="window" style="margin-top:10px">
+      <label>Station / Site<select id="mwsStnSel"></select></label>
+      <label>Vessel Profile<select id="mwsVesSel"></select></label>
+      <label>Marine Coordinator / MWS Name<input type="text" id="mwsCoordIn" value="Duty Marine Coordinator"></label>
+      <label>Decision Status<select id="mwsDecSel">
+        <option value="GO_APPROVED">GO_APPROVED (Transfer / Lift Cleared)</option>
+        <option value="HOLD_WEATHER">HOLD_WEATHER (Contractual WoW Standby)</option>
+        <option value="SURVIVAL_LOCK">SURVIVAL_LOCK (Moored WEC Storm Protection)</option>
+      </select></label>
+      <label class="span2">Operation &amp; Authorization Notes<input type="text" id="mwsOpIn" value="Scheduled WEC PTO inspection &amp; buoy transfer"></label>
+    </div>
+    <div class="exp-row">
+      <button class="legal-accept" id="mwsSignBtn" type="button">🛡 Sign &amp; Freeze SHA-256 Snapshot</button>
+      <button class="exp-btn" id="mwsPrintBtn" type="button">Print / PDF Certificate</button>
+      <button class="exp-btn" id="mwsLedgerCsvBtn" type="button">Export Downtime Ledger CSV</button>
+    </div>
+    <div id="mwsLatestBox" style="margin-top:10px"></div>
+    <div class="section"><h3>Signed Decision Audit Log</h3><div id="mwsLogBody"></div></div>
+  </div>
+</div>
+
+<div class="modal-ovl" id="briefModal" hidden role="dialog" aria-modal="true" aria-labelledby="briefTitle">
+  <div class="modal-card" style="width:min(64rem, 100%)">
+    <button class="close" id="briefClose" aria-label="Close">×</button>
+    <h2 id="briefTitle">05:00 Morning Marine Operations Dispatch Brief</h2>
+    <div class="exp-row noprint">
+      <button class="legal-accept" id="briefPrintBtn" type="button">Print / Save PDF Brief</button>
+      <button class="exp-btn" id="briefDlHtmlBtn" type="button">Download HTML Pack</button>
+    </div>
+    <div id="briefBody" style="margin-top:10px"></div>
   </div>
 </div>
 

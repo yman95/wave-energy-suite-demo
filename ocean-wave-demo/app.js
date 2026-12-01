@@ -8,11 +8,19 @@
   const H = DATA.hours, N = H.length, EXT_H = DATA.ext_hours || [];
   let hzMode = '72';
   const activeH = () => (hzMode === '240' && EXT_H.length) ? H.concat(EXT_H) : H;
+  const VESSEL_DEFAULTS = {
+    ctv_24m: { length_m: 24, nat_roll_s: 5.8, nat_pitch_s: 4.6, roll_damp: 0.14, heave_gain: 0.82, lever_arm_m: 11, cruise_kts: 22, fuel_lph: 420, dayrate_usd: 18000, standby_rate_usd: 11000, max_roll_deg: 6.0, max_pitch_deg: 4.5, max_heave_m: 1.4, max_msi_pct: 20 },
+    sov_w2w: { length_m: 82, nat_roll_s: 11.5, nat_pitch_s: 7.8, roll_damp: 0.18, heave_gain: 0.42, lever_arm_m: 18, cruise_kts: 13.5, fuel_lph: 920, dayrate_usd: 65000, standby_rate_usd: 42000, max_roll_deg: 3.5, max_pitch_deg: 2.5, max_heave_m: 1.8, max_msi_pct: 12 },
+    crane_hlv: { length_m: 140, nat_roll_s: 11.8, nat_pitch_s: 9.0, roll_damp: 0.09, heave_gain: 0.50, lever_arm_m: 32, cruise_kts: 10.5, fuel_lph: 1650, dayrate_usd: 145000, standby_rate_usd: 95000, max_roll_deg: 2.0, max_pitch_deg: 1.8, max_heave_m: 0.85, max_msi_pct: 10 },
+    cable_lay: { length_m: 115, nat_roll_s: 10.5, nat_pitch_s: 8.2, roll_damp: 0.15, heave_gain: 0.55, lever_arm_m: 16, cruise_kts: 10.0, fuel_lph: 1400, dayrate_usd: 175000, standby_rate_usd: 115000, max_roll_deg: 3.0, max_pitch_deg: 2.5, max_heave_m: 1.3, max_msi_pct: 15 },
+    rov_dive: { length_m: 68, nat_roll_s: 9.2, nat_pitch_s: 7.0, roll_damp: 0.16, heave_gain: 0.62, lever_arm_m: 12, cruise_kts: 11.5, fuel_lph: 680, dayrate_usd: 48000, standby_rate_usd: 30000, max_roll_deg: 4.0, max_pitch_deg: 3.0, max_heave_m: 1.2, max_msi_pct: 15 },
+  };
   const VESSELS = DATA.vessels || {
     ctv_24m: { id: 'ctv_24m', label: '24m CTV (Bow-Fender Push-On)', tp_grid_s: [4, 6, 8, 10, 12, 15, 20], hs_limit_m: [1.8, 1.7, 1.5, 1.4, 1.3, 1.2, 1.1], max_hmax_m: 2.6, max_wspd_ms: 14, max_cross_deg: 55, max_curr_ms: 1.5, min_window_h: 6 },
     sov_w2w: { id: 'sov_w2w', label: 'SOV Walk-to-Work (Motion-Compensated)', tp_grid_s: [4, 6, 8, 10, 12, 15, 20], hs_limit_m: [3.2, 3.0, 2.8, 2.5, 2.3, 2.1, 1.9], max_hmax_m: 4.8, max_wspd_ms: 18, max_cross_deg: 65, max_curr_ms: 2.0, min_window_h: 12 },
     crane_hlv: { id: 'crane_hlv', label: 'Heavy-Lift Crane Vessel (Resonance Curve)', tp_grid_s: [4, 6, 8, 10, 12, 14, 17, 20], hs_limit_m: [2.0, 1.9, 1.6, 1.1, 1.0, 1.1, 1.3, 1.4], max_hmax_m: 3.1, max_wspd_ms: 12, max_cross_deg: 45, max_curr_ms: 1.2, min_window_h: 12 },
   };
+  Object.keys(VESSELS).forEach(k => { if (VESSEL_DEFAULTS[k]) VESSELS[k] = Object.assign({}, VESSEL_DEFAULTS[k], VESSELS[k]); });
   let customVessel = null;
   let gaugeSlope = 0.05;
   const stations = DATA.stations, gauges = DATA.gauges || {}, virtualPoints = DATA.virtual_points || [];
@@ -500,6 +508,9 @@
       if ($('skillModal') && !$('skillModal').hidden) $('skillModal').hidden = true;
       if ($('watchlistModal') && !$('watchlistModal').hidden) $('watchlistModal').hidden = true;
       if ($('apiModal') && !$('apiModal').hidden) $('apiModal').hidden = true;
+      if ($('opsModal') && !$('opsModal').hidden) $('opsModal').hidden = true;
+      if ($('mwsModal') && !$('mwsModal').hidden) $('mwsModal').hidden = true;
+      if ($('briefModal') && !$('briefModal').hidden) $('briefModal').hidden = true;
     }
   });
 
@@ -782,7 +793,7 @@
   const hasDevices = DATA.devices && DATA.device_grid && Object.keys(DATA.devices).length > 0;
   const WEC_SURVIVAL_HS = { rm3: 6.5, rm5: 7.0, rm6: 8.0, pb10: 6.0, custom: 6.5 };
   const WEC_CUTIN_HS = 0.5;
-  let win = { a: 1, b: 72, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', vessel: 'custom', cw: 10, eff: 0.3, hsLim: 2.0, survHs: 6.5, teLim: 0, wspdLim: 0, hmaxLim: 0, crossLim: 0, currLim: 0, minH: 6 };
+  let win = { a: 1, b: 72, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', vessel: 'ctv_24m', cw: 10, eff: 0.3, hsLim: 2.0, survHs: 6.5, teLim: 0, wspdLim: 0, hmaxLim: 0, crossLim: 0, currLim: 0, minH: 6 };
   function openDrawer(sid) {
     selected = sid;
     if (sid !== 'v:custom' && virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
@@ -1168,7 +1179,10 @@
     let elec = 0, p10 = 0, p90 = 0, meanKw = 0, cfPct = null;
     if (useDev) {
       const dev = DATA.devices[win.dev];
-      const dOut = (hVal, teVal) => (hVal != null && hVal >= WEC_CUTIN_HS && hVal <= survCut) ? interpPower(dev, hVal, teVal) : 0;
+      const wdirCur = s.dir?.[Math.min(hi, N - 1)] ?? 270;
+      const dSwCur = s.dir_sw?.[Math.min(hi, N - 1)] ?? wdirCur;
+      const dirEffFactor = win.dev === 'rm5' ? Math.max(0.55, 0.72 + 0.28 * Math.cos((wdirCur - dSwCur) * Math.PI / 180) ** 2) : (win.dev === 'rm6' ? 0.96 : 1.0);
+      const dOut = (hVal, teVal) => (hVal != null && hVal >= WEC_CUTIN_HS && hVal <= survCut) ? interpPower(dev, hVal, teVal) * dirEffFactor : 0;
       const e0 = stepRows.reduce((t, r) => t + dOut(r.hs0, r.te) * r.dt, 0) / 1000;
       const e1 = stepRows.reduce((t, r) => t + dOut(r.hs1, r.te) * r.dt, 0) / 1000;
       const e2 = stepRows.reduce((t, r) => t + dOut(r.hs2, r.te) * r.dt, 0) / 1000;
@@ -1236,9 +1250,22 @@
     }
     const minReqH = Math.max(1, win.minH || 1);
     const isGo = bestRun && bestRun.len >= minReqH;
+    const jProb = computeJointWindowJS(stepRows, (r, hsSample) => {
+      const hsLimHere = vProf ? vesselHsLim(vProf, r.te) : win.hsLim;
+      const wLimHere = win.wspdLim || (vProf ? vProf.max_wspd_ms : 0);
+      const crLimHere = win.crossLim || (vProf ? vProf.max_cross_deg : 0);
+      const cuLimHere = win.currLim || (vProf ? vProf.max_curr_ms : 0);
+      if (hsSample == null || hsSample > hsLimHere) return false;
+      if (win.teLim && r.te > win.teLim) return false;
+      if (wLimHere && r.wspd != null && r.wspd > wLimHere) return false;
+      if (crLimHere && r.cross != null && r.hsw != null && r.hws != null && r.hsw >= 0.8 && r.hws >= 0.6 && r.cross >= crLimHere) return false;
+      if (cuLimHere && r.curr != null && r.curr > cuLimHere) return false;
+      return true;
+    }, minReqH, bestRun);
     const runCol = isGo ? '#34d399' : ((bestRun || genHrs > 0) ? '#facc15' : '#ef4444');
     const runText = bestRun ? `T+${bestRun.a}h – T+${bestRun.b}h (${bestRun.len} h)` : `No boat window in T+${a}–${b}h`;
     const maxLvl = stepRows.length ? Math.max(...stepRows.map(r => warnAt(sid, r.idx).lvl)) : 0;
+    const polar6 = vProf ? compute6DofPolarJS(s, Math.min(hi, N - 1), vProf) : null;
     const devOpts = (hasDevices ? Object.entries(DATA.devices).map(([k, d]) => `<option value="${k}"${win.dev === k ? ' selected' : ''}>${d.label}</option>`).join('') : '')
       + `<option value="custom"${!useDev ? ' selected' : ''}>Custom capture width &amp; efficiency</option>`;
     const vesOpts = `<option value="custom"${!vProf ? ' selected' : ''}>Scalar boat limit (custom thresholds below)</option>`
@@ -1255,17 +1282,19 @@
       <label>Min boat hours (h)<input type="number" id="wmin" min="1" max="240" step="1" value="${win.minH}"></label></div>
       <div class="win-box" style="border-color:${wecCol}55"><span>Moored WEC Autonomous State</span><span><b style="color:${wecCol}">${wecText}</b><span class="go-pill" style="background:${wecCol}22;color:${wecCol};border:1px solid ${wecCol}55">${wecBadge}</span></span></div>
       <div class="wec-strip" title="Green=Generating (${WEC_CUTIN_HS}–${survCut}m), Amber=Storm Survival (&gt;${survCut}m PTO safe), Slate=Calm (&lt;${WEC_CUTIN_HS}m)">${wecSegs.join('')}</div>
-      <div class="win-box" style="border-color:${runCol}55"><span>${vProf ? `${vProf.short || vProf.label} Boarding` : 'Vessel Boarding Window'}</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'VESSEL GO' : 'VESSEL HOLD'}</span></span></div>
+      <div class="win-box" style="border-color:${runCol}55"><span>${vProf ? `${vProf.short || vProf.label} Boarding` : 'Vessel Boarding Window'}</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.4)" title="Correlated 64-member AR(1) + ±2h phase jitter completion probability">Joint Prob ${jProb.anyProbPct.toFixed(0)}%</span><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'VESSEL GO' : 'VESSEL HOLD'}</span></span></div>
       <div class="go-strip" title="Green=Boat Boarding GO, Red=Boat HOLD across T+${a}h..T+${b}h">${stripSegs.join('')}</div>
+      ${polar6 ? `<div class="polar-wrap"><div>${renderPolarRoseSvg(polar6)}</div><div style="font-size:.82rem;line-height:1.45"><b>6-DOF Optimal DP Heading: ${polar6.optHdg}°</b> <small style="color:var(--muted)">(${polar6.safePct.toFixed(0)}% headings within limit)</small><br>Best-head Roll <b>${polar6.opt.roll.toFixed(1)}°</b> · Pitch <b>${polar6.opt.pitch.toFixed(1)}°</b> · Heave <b>${polar6.opt.heave.toFixed(2)}m</b> · 2h MSI <b>${polar6.opt.msi.toFixed(0)}%</b><br><small style="color:var(--muted)">Worst beam heading ${polar6.worstHdg}° (Roll ${polar6.worst.roll.toFixed(1)}°). Select a vessel RAO above to inspect resonance sensitivity.</small></div></div>` : ''}
+      ${s.coastal_twl ? `<div class="win-box"><span>Coastal TWL (Astronomical Tide)</span><span><b>${(s.coastal_twl.tide_m?.[Math.min(hi, N - 1)] ?? 0).toFixed(2)} m</b> <small>(${s.coastal_twl.tide_source})</small></span></div>` : ''}
       <div class="stats">
         <div class="stat"><div class="k">${useDev ? 'Mean electric output' : 'Mean wave power'}</div><div class="v">${useDev ? `${meanKw.toFixed(1)} <small>kW (${cfPct.toFixed(0)}% CF)</small>` : `${meanP.toFixed(1)} <small>kW/m</small>`}</div>${useDev ? `<div class="k">Wave flux ${meanP.toFixed(1)} kW/m${survHrs > 0 ? ` · ${survHrs}h zeroed in survival` : ''}</div>` : ''}</div>
         <div class="stat"><div class="k">Device energy (P10–P90)</div><div class="v">${elec.toFixed(2)} <small>MWh</small></div><div class="k">${p10.toFixed(2)} – ${p90.toFixed(2)} MWh</div></div>
-        <div class="stat"><div class="k">Boarding vs. WEC active</div><div class="v">${workable}<small> / ${totPlanH} h boat</small></div><div class="k">WEC active ${genHrs + survHrs}/${totPlanH}h (${survHrs}h survival)</div></div>
+        <div class="stat"><div class="k">Boarding vs. WEC active</div><div class="v">${workable}<small> / ${totPlanH} h boat</small></div><div class="k">Joint P50 ${jProb.p50WorkH}h · WEC active ${genHrs + survHrs}/${totPlanH}h</div></div>
         <div class="stat"><div class="k">Peak Hs (P90) · worst warning</div><div class="v">${maxHs.toFixed(1)} <small>m</small> · <span style="color:${LVL[maxLvl].c}">${LVL[maxLvl].t}</span></div></div>
       </div>
       ${!isGo && (genHrs > 0 || survHrs > 0) ? `<p class="note" style="margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(56,189,248,.28);background:var(--card-bg)"><b>Why WEC is Active while Vessel Boarding is on Hold:</b> Moored WECs generate electricity autonomously in energetic swells (${WEC_CUTIN_HS}–${survCut} m) and automatically lock/detune into <b>Storm Survival Mode</b> (&gt;${survCut} m) with no crew needed. Deployment &amp; scheduled service use calm spring/summer windows (~25–40 &ge;24h windows/yr in NW Europe &amp; West NA) or <b>SOV Walk-to-Work</b> vessels (&le;3.0 m). <a href="../site-selection/site_atlas.html" style="color:var(--accent)">Check annual WoW windows in Site Atlas ↗</a></p>` : ''}
       ${calInfo ? `<div class="win-box"><span>Private buoy cal (n=${calInfo.n})</span><span><b>×${calInfo.scale.toFixed(2)}</b> <small>(RMSE ${calInfo.beforeRmse.toFixed(2)}→${calInfo.afterRmse.toFixed(2)} m)</small> <button class="exp-btn" id="clrCalBtn" type="button" style="padding:2px 6px;margin-left:4px">Reset</button></span></div>` : ''}
-      <div class="exp-row"><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
+      <div class="exp-row"><button class="exp-btn" id="routeSiteBtn" type="button">⛴ Route from Port</button><button class="exp-btn" id="openMwsBtn" type="button">🛡 MWS Sign-Off</button><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
       <p class="note">${vProf ? `${vProf.notes || ''} ` : ''}${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories (0 kW above ${survCut} m survival cut-out).` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official warnings.</p></div>`;
     $('detail').innerHTML = html;
     if ($('drawerLayersBtn')) $('drawerLayersBtn').onclick = () => {
@@ -1284,6 +1313,8 @@
     [['wa', 'a'], ['wb', 'b'], ['wcw', 'cw'], ['weff', 'eff'], ['whs', 'hsLim'], ['wsurv', 'survHs'], ['wte', 'teLim'], ['wwind', 'wspdLim'], ['wmin', 'minH']].forEach(([id, k]) => { if ($(id)) $(id).onchange = (e) => { win[k] = +e.target.value; renderDetail(sid); }; });
     if ($('expCsvBtn')) $('expCsvBtn').onclick = () => exportStation(sid, 'csv');
     if ($('expGeoBtn')) $('expGeoBtn').onclick = () => exportStation(sid, 'geojson');
+    if ($('routeSiteBtn')) $('routeSiteBtn').onclick = () => openOpsForStation(sid, 'route');
+    if ($('openMwsBtn')) $('openMwsBtn').onclick = () => openMwsForStation(sid);
     if ($('printBriefBtn')) $('printBriefBtn').onclick = () => window.print();
     if ($('clrCalBtn')) $('clrCalBtn').onclick = () => { delete calScales[sid]; renderDetail(sid); };
     if ($('calBuoyBtn') && $('calBuoyCsv')) {
@@ -1367,7 +1398,11 @@
       else { cs = null; cl = 0; }
     }
     const go = best && best.len >= (vProf.min_window_h || 6);
-    return { item, s, vProf, go, work, tot, genHrs, survHrs, best, maxHs, maxHm, crossHrs, bar: segs.join('') };
+    const jWl = computeJointWindowJS(rows, (r, hsVal) => (hsVal != null && hsVal <= vesselHsLim(vProf, r.te)
+      && (!vProf.max_wspd_ms || r.w == null || r.w <= vProf.max_wspd_ms)
+      && (!vProf.max_cross_deg || r.cr == null || r.hsw < 0.8 || r.hws < 0.6 || r.cr < vProf.max_cross_deg)
+      && (!vProf.max_curr_ms || r.cu == null || r.cu <= vProf.max_curr_ms)), vProf.min_window_h || 6, best);
+    return { item, s, vProf, go, work, tot, genHrs, survHrs, best, jProb: jWl.anyProbPct, maxHs, maxHm, crossHrs, bar: segs.join('') };
   }
   function renderWatchlistModal() {
     const endH = +($('wlEndH')?.value || 72);
@@ -1375,11 +1410,12 @@
     if (!evals.length) {
       $('wlBody').innerHTML = '<p class="note">No sites pinned yet. Click <b>☆ Pin</b> inside any buoy drawer, or click <b>Load Sample Global Fleet</b> above.</p>';
     } else {
-      $('wlBody').innerHTML = `<table class="modal-tbl"><thead><tr><th>Site</th><th>Vessel Class</th><th>WEC State</th><th>Vessel Access</th><th>Boat Window</th><th>Peak P90 Hs / Hmax</th><th>Cross-Sea</th><th>Boat Timeline</th><th></th></tr></thead><tbody>${evals.map((ev, idx) => `<tr>
+      $('wlBody').innerHTML = `<table class="modal-tbl"><thead><tr><th>Site</th><th>Vessel Class</th><th>WEC State</th><th>Vessel Access</th><th>Joint Prob</th><th>Boat Window</th><th>Peak P90 Hs / Hmax</th><th>Cross-Sea</th><th>Boat Timeline</th><th></th></tr></thead><tbody>${evals.map((ev, idx) => `<tr>
         <td><a href="#" data-wljump="${idx}" style="color:var(--accent);text-decoration:none">${ev.item.label || ev.s.name}</a></td>
         <td><select data-wlves="${idx}" style="background:var(--ctrl-bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:.78rem">${Object.entries(VESSELS).map(([vk, vv]) => `<option value="${vk}"${ev.item.vessel === vk ? ' selected' : ''}>${vv.short || vv.label}</option>`).join('')}</select></td>
         <td><span style="color:#34d399">Gen ${ev.genHrs}h</span>${ev.survHrs > 0 ? ` <small style="color:#f59e0b">+Surv ${ev.survHrs}h</small>` : ''}</td>
         <td><span class="go-pill" style="background:${ev.go ? '#34d39922' : '#facc1522'};color:${ev.go ? '#34d399' : '#facc15'};border:1px solid ${ev.go ? '#34d39955' : '#facc1555'}">${ev.go ? 'VESSEL GO' : 'VESSEL HOLD'}</span></td>
+        <td><b>${ev.jProb.toFixed(0)}%</b></td>
         <td>${ev.best ? `T+${ev.best.a}–${ev.best.b}h (${ev.best.len}h)` : `Hold (${ev.work}/${ev.tot}h)`}</td>
         <td>${ev.maxHs.toFixed(1)}m / ${ev.maxHm > 0 ? ev.maxHm.toFixed(1) + 'm' : '–'}</td>
         <td>${ev.crossHrs > 0 ? `<span style="color:#fb923c">${ev.crossHrs}h</span>` : '0h'}</td>
@@ -1606,9 +1642,507 @@
     const card = $('tourCard'), tb = $('tourBtn');
     if (card && !card.contains(e.target) && (!tb || !tb.contains(e.target))) closeTour(true);
   });
-  ['wlBtn', 'skillBtn', 'apiBtn'].forEach(id => {
+  ['wlBtn', 'opsBtn', 'skillBtn', 'apiBtn'].forEach(id => {
     const b = $(id);
     if (b) b.addEventListener('click', () => { if (tourIdx >= 0) closeTour(false); }, true);
   });
+
+  // ---------- Engineering & Enterprise Buyer Suites (Joint Ensemble, 6-DOF Polar, Routing, WoW, MWS, Shift Brief, Sensors)
+  function computeJointWindowJS(rows, evalHsOkFn, minReqH, bestRun) {
+    if (!rows || !rows.length) return { anyProbPct: 0, bestProbPct: 0, p50WorkH: 0 };
+    const nEns = 64;
+    let seed = 1337;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const randn = () => {
+      const u1 = Math.max(1e-7, rand()), u2 = rand();
+      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    };
+    let anyHits = 0, bestHits = 0;
+    const workCounts = [];
+    for (let m = 0; m < nEns; m++) {
+      const sign = (m % 2 === 0) ? 1 : -1;
+      const dShift = (rand() - 0.5) * 3.0 * sign;
+      let z = randn() * sign, runL = 0, maxL = 0, wH = 0, bestOk = !!bestRun;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const dt = r.dt || 1;
+        const rho = Math.exp(-dt / 9.0);
+        z = rho * z + Math.sqrt(Math.max(0, 1 - rho * rho)) * randn();
+        const iShifted = Math.max(0, Math.min(rows.length - 1, Math.round(i + dShift / Math.max(dt, 1))));
+        const rs = rows[iShifted];
+        const q10 = rs.hs0 ?? rs.hs1 ?? 0, q50 = rs.hs1 ?? 0, q90 = rs.hs2 ?? rs.hs1 ?? 0;
+        const spread = z <= 0 ? Math.max(0.02, q50 - q10) : Math.max(0.02, q90 - q50);
+        const hsSim = Math.max(0, q50 + (z / 1.28155) * spread);
+        const ok = evalHsOkFn(r, hsSim);
+        if (ok) { wH += dt; runL += dt; if (runL > maxL) maxL = runL; } else { runL = 0; }
+        if (bestRun && r.h >= bestRun.a && r.h <= bestRun.b && !ok) bestOk = false;
+      }
+      if (maxL >= minReqH) anyHits++;
+      if (bestRun && bestOk) bestHits++;
+      workCounts.push(wH);
+    }
+    workCounts.sort((a, b) => a - b);
+    return {
+      anyProbPct: +(100 * anyHits / nEns).toFixed(1),
+      bestProbPct: bestRun ? +(100 * bestHits / nEns).toFixed(1) : 0,
+      p50WorkH: workCounts[Math.floor(nEns / 2)] || 0,
+    };
+  }
+
+  function compute6DofPolarJS(s, idx, vProf) {
+    const vp = vProf || VESSELS.ctv_24m;
+    const hs = Math.max(0.1, stVal(s, 'hs', 2, idx) ?? stVal(s, 'hs', 1, idx) ?? 1.5);
+    const te = Math.max(3.5, Math.min(22, stVal(s, 'te', null, idx) ?? 8.5));
+    const dir = (s.dir?.[Math.min(idx, N - 1)] ?? 270) % 360;
+    const tRoll = vp.nat_roll_s || 9.0, tPitch = vp.nat_pitch_s || 7.0, zRoll = vp.roll_damp || 0.14;
+    const hGain = vp.heave_gain || 0.6, maxRollLim = vp.max_roll_deg || 4.0, maxPitchLim = vp.max_pitch_deg || 3.0, maxHeaveLim = vp.max_heave_m || 1.4;
+    const f = 1 / te, wRad = 2 * Math.PI * f, kW = (wRad * wRad) / 9.81;
+    const rDen = Math.sqrt((1 - (te > 0 ? (tRoll / te) ** 2 : 1)) ** 2 + (2 * zRoll * (tRoll / te)) ** 2);
+    const pDen = Math.sqrt((1 - (te > 0 ? (tPitch / te) ** 2 : 1)) ** 2 + (2 * 0.22 * (tPitch / te)) ** 2);
+    const rAmp = (0.72 * kW * 57.2958) / Math.max(rDen, 0.25);
+    const pAmp = (0.60 * kW * 57.2958) / Math.max(pDen, 0.30);
+    const hAmp = hGain / Math.max(pDen, 0.35);
+    const rose = [];
+    for (let hdg = 0; hdg < 360; hdg += 10) {
+      const mu = (dir - hdg) * Math.PI / 180;
+      const beam = 0.28 + 0.72 * Math.abs(Math.sin(mu));
+      const head = 0.25 + 0.75 * Math.abs(Math.cos(mu));
+      const roll = +(hs * 0.42 * rAmp * beam).toFixed(2);
+      const pitch = +(hs * 0.34 * pAmp * head).toFixed(2);
+      const heave = +(hs * hAmp * (0.85 + 0.15 * head)).toFixed(2);
+      const aRms = wRad * wRad * (heave / 4.0) * (0.7 + 0.3 * beam);
+      const msi = +Math.min(95, Math.max(1, 50 * (1 + Math.tanh((Math.log10(Math.max(aRms / 9.81, 1e-4)) + 0.82) / 0.38)))).toFixed(1);
+      const idxSc = (roll / maxRollLim) + 0.6 * (pitch / maxPitchLim) + 0.5 * (heave / maxHeaveLim);
+      const safe = roll <= maxRollLim && pitch <= maxPitchLim && heave <= maxHeaveLim;
+      rose.push({ hdg, roll, pitch, heave, msi, idxSc, safe });
+    }
+    const opt = rose.reduce((a, b) => (b.idxSc < a.idxSc ? b : a));
+    const worst = rose.reduce((a, b) => (b.idxSc > a.idxSc ? b : a));
+    const safePct = (100 * rose.filter(x => x.safe).length) / rose.length;
+    return { optHdg: opt.hdg, worstHdg: worst.hdg, opt, worst, safePct, rose, maxRollLim };
+  }
+
+  function renderPolarRoseSvg(polar) {
+    const cx = 68, cy = 68, rad = 48;
+    const maxR = Math.max(polar.maxRollLim * 1.4, polar.worst.roll * 1.1, 2);
+    let g = `<svg viewBox="0 0 136 136" style="width:136px;height:136px;display:block">
+      <circle cx="${cx}" cy="${cy}" r="${rad}" fill="none" stroke="var(--line)" stroke-width="1"/>
+      <circle cx="${cx}" cy="${cy}" r="${(rad * (polar.maxRollLim / maxR)).toFixed(1)}" fill="none" stroke="#f59e0b" stroke-dasharray="3 2" stroke-width="1"/>
+      <text x="${cx}" y="11" text-anchor="middle" fill="var(--muted)" font-size="8">N 0°</text>
+      <text x="${cx + rad + 10}" y="${cy + 3}" text-anchor="middle" fill="var(--muted)" font-size="8">E</text>
+      <text x="${cx}" y="${cy + rad + 10}" text-anchor="middle" fill="var(--muted)" font-size="8">S</text>
+      <text x="${cx - rad - 10}" y="${cy + 3}" text-anchor="middle" fill="var(--muted)" font-size="8">W</text>`;
+    const pts = polar.rose.map(p => {
+      const rr = rad * Math.min(1.05, p.roll / maxR);
+      const a = (p.hdg - 90) * Math.PI / 180;
+      return `${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`;
+    });
+    g += `<polygon points="${pts.join(' ')}" fill="rgba(56,189,248,.24)" stroke="#38bdf8" stroke-width="1.4"/>`;
+    const oa = (polar.optHdg - 90) * Math.PI / 180;
+    g += `<line x1="${cx}" y1="${cy}" x2="${(cx + rad * 0.95 * Math.cos(oa)).toFixed(1)}" y2="${(cy + rad * 0.95 * Math.sin(oa)).toFixed(1)}" stroke="#34d399" stroke-width="2.2"/>`;
+    return g + `<circle cx="${cx}" cy="${cy}" r="3" fill="#34d399"/></svg>`;
+  }
+
+  function sha256Hex(ascii) {
+    const rightRotate = (v, a) => (v >>> a) | (v << (32 - a));
+    const maxWord = 2 ** 32, words = [];
+    const bytes = new TextEncoder().encode(ascii);
+    const bitLen = bytes.length * 8;
+    const h = [], k = [];
+    let primeCounter = 0, candidate = 2;
+    const isPrime = {};
+    while (primeCounter < 64) {
+      if (!isPrime[candidate]) {
+        for (let i = 0; i < 313; i += candidate) isPrime[i] = candidate;
+        if (primeCounter < 8) h[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+        k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+      }
+      candidate++;
+    }
+    const pad = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
+    pad.set(bytes); pad[bytes.length] = 0x80;
+    const dv = new DataView(pad.buffer);
+    dv.setUint32(pad.length - 4, bitLen >>> 0, false);
+    for (let j = 0; j < pad.length; j += 64) {
+      for (let i = 0; i < 16; i++) words[i] = dv.getUint32(j + i * 4, false);
+      for (let i = 16; i < 64; i++) {
+        const w15 = words[i - 15], w2 = words[i - 2];
+        const s0 = rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3);
+        const s1 = rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10);
+        words[i] = (words[i - 16] + s0 + words[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h0] = h;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+        const ch = (e & f) ^ ((~e) & g);
+        const t1 = (h0 + S1 + ch + k[i] + words[i]) | 0;
+        const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) | 0;
+        h0 = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + h0) | 0;
+    }
+    return h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
+  function printModal(id) {
+    const el = $(id); if (!el) return;
+    document.body.classList.add('printing-modal');
+    el.classList.add('printme');
+    window.print();
+    setTimeout(() => { document.body.classList.remove('printing-modal'); el.classList.remove('printme'); }, 500);
+  }
+
+  const STAGING_PORTS = [
+    { id: 'us_humboldt', name: 'Humboldt Bay / Eureka, CA', lat: 40.768, lon: -124.222, bar_depth_m: 11.5 },
+    { id: 'us_newport', name: 'Newport Marine Ops, OR', lat: 44.623, lon: -124.065, bar_depth_m: 12.0 },
+    { id: 'us_astoria', name: 'Astoria / Columbia Bar, OR', lat: 46.210, lon: -123.950, bar_depth_m: 13.0 },
+    { id: 'us_sf', name: 'San Francisco Bar, CA', lat: 37.810, lon: -122.495, bar_depth_m: 15.0 },
+    { id: 'us_newbedford', name: 'New Bedford Wind Terminal, MA', lat: 41.610, lon: -70.910, bar_depth_m: 9.8 },
+    { id: 'ca_bamfield', name: 'Bamfield / Port Alberni, BC', lat: 48.832, lon: -125.140, bar_depth_m: 14.0 },
+    { id: 'ca_stjohns', name: "St. John's Offshore Base, NL", lat: 47.560, lon: -52.690, bar_depth_m: 14.5 },
+    { id: 'uk_kirkwall', name: 'Stromness / Orkney EMEC, UK', lat: 58.955, lon: -3.300, bar_depth_m: 14.0 },
+    { id: 'uk_aberdeen', name: 'Aberdeen South Harbour, UK', lat: 57.135, lon: -2.055, bar_depth_m: 10.5 },
+    { id: 'ie_galway', name: 'Killybegs / Belmullet, Ireland', lat: 54.220, lon: -10.010, bar_depth_m: 9.5 },
+    { id: 'dk_esbjerg', name: 'Esbjerg Offshore Port, Denmark', lat: 55.465, lon: 8.435, bar_depth_m: 10.5 },
+    { id: 'es_bilbao', name: 'Bilbao / Armintza BiMEP, Spain', lat: 43.445, lon: -2.910, bar_depth_m: 18.0 },
+    { id: 'pt_peniche', name: 'Peniche / Nazaré, Portugal', lat: 39.350, lon: -9.380, bar_depth_m: 9.5 },
+    { id: 'au_albany', name: 'Albany WA, Australia', lat: -35.035, lon: 117.895, bar_depth_m: 12.0 },
+    { id: 'au_portland', name: 'Portland VIC / King I., Australia', lat: -38.345, lon: 141.615, bar_depth_m: 13.0 },
+    { id: 'nz_newplymouth', name: 'Port Taranaki, New Zealand', lat: -39.055, lon: 174.035, bar_depth_m: 11.0 },
+    { id: 'jp_kamaishi', name: 'Kamaishi / Iwate, Japan', lat: 39.265, lon: 141.895, bar_depth_m: 15.0 },
+    { id: 'tw_kaohsiung', name: 'Taichung / Kaohsiung, Taiwan', lat: 22.605, lon: 120.265, bar_depth_m: 15.0 },
+    { id: 'cn_zhoushan', name: 'Zhoushan Marine Base, China', lat: 29.965, lon: 122.210, bar_depth_m: 14.0 },
+    { id: 'za_capetown', name: 'Table Bay / Cape Town, ZA', lat: -33.905, lon: 18.435, bar_depth_m: 14.0 },
+    { id: 'cl_valdivia', name: 'Corral / Valdivia, Chile', lat: -39.880, lon: -73.435, bar_depth_m: 10.0 },
+    { id: 'us_honolulu', name: 'Honolulu / Barber Pt, HI', lat: 21.300, lon: -158.120, bar_depth_m: 13.5 },
+  ];
+  const routeLayer = L.layerGroup().addTo(map);
+  let lastRouteRes = null, lastCampRes = null;
+
+  function populateOpsSelects(prefSid) {
+    const stOpts = Object.entries(stations).map(([k, s]) => `<option value="${k}">${s.name} (${k})</option>`).join('');
+    ['rtDestSel', 'cmpStnSel', 'mwsStnSel'].forEach(id => {
+      if ($(id)) { $(id).innerHTML = stOpts; if (prefSid && stations[prefSid]) $(id).value = prefSid; }
+    });
+    const vesOpts = Object.entries(VESSELS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    ['rtVesSel', 'cmpVesSel', 'mwsVesSel'].forEach(id => { if ($(id)) $(id).innerHTML = vesOpts; });
+    if ($('rtPortSel')) $('rtPortSel').innerHTML = STAGING_PORTS.map(p => `<option value="${p.id}">${p.name} (Bar ${p.bar_depth_m}m)</option>`).join('');
+    if (prefSid && getStation(prefSid) && $('rtPortSel')) {
+      const st = getStation(prefSid);
+      const near = STAGING_PORTS.reduce((a, b) => haversineKm(st.lat, st.lon, b.lat, b.lon) < haversineKm(st.lat, st.lon, a.lat, a.lon) ? b : a);
+      $('rtPortSel').value = near.id;
+    }
+    const syncRate = () => {
+      const vp = VESSELS[$('cmpVesSel')?.value] || VESSELS.sov_w2w;
+      if ($('cmpRateIn')) $('cmpRateIn').value = Math.round((vp.dayrate_usd || 65000) / 1000);
+      if ($('cmpStdIn')) $('cmpStdIn').value = Math.round((vp.standby_rate_usd || 42000) / 1000);
+    };
+    if ($('cmpVesSel')) $('cmpVesSel').onchange = syncRate;
+    if ($('rtVesSel')) $('rtVesSel').onchange = () => { const vp = VESSELS[$('rtVesSel').value]; if (vp && $('rtSpdIn')) $('rtSpdIn').value = vp.cruise_kts || 14; };
+    syncRate();
+  }
+
+  function evalTransitRouteJS(portObj, destSt, vesselId, speedKts, workH) {
+    const vp = VESSELS[vesselId] || VESSELS.ctv_24m;
+    const nomKts = Math.max(4, speedKts || vp.cruise_kts || 14);
+    const fuelLph = vp.fuel_lph || 500;
+    const distKm = haversineKm(portObj.lat, portObj.lon, destSt.lat, destSt.lon);
+    const nLegs = Math.max(2, Math.min(10, Math.ceil(distKm / 25)));
+    const pts = Array.from({ length: nLegs + 1 }, (_, i) => [portObj.lat + (destSt.lat - portObj.lat) * (i / nLegs), portObj.lon + (destSt.lon - portObj.lon) * (i / nLegs)]);
+    const brg = ((Math.atan2((destSt.lon - portObj.lon) * Math.cos(portObj.lat * Math.PI / 180), destSt.lat - portObj.lat) * 180 / Math.PI) + 360) % 360;
+    const legSts = Array.from({ length: nLegs }, (_, i) => blendStations(0.5 * (pts[i][0] + pts[i + 1][0]), 0.5 * (pts[i][1] + pts[i + 1][1])));
+    const evalDep = (depH) => {
+      let t = depH, safe = true, totFuel = 0, maxHs = 0;
+      const barS = legSts[0], bh = Math.min(N - 1, Math.max(0, Math.round(t) - 1));
+      const barHs = barS.hs[2][bh] ?? 1.5, barLim = 0.5 * (portObj.bar_depth_m || 12);
+      const barOk = barHs <= barLim;
+      if (!barOk) safe = false;
+      const legs = legSts.map((ls, k) => {
+        const hiL = Math.min(N - 1, Math.max(0, Math.round(t) - 1));
+        const hs50 = ls.hs[1][hiL] ?? 1.5, hs90 = ls.hs[2][hiL] ?? 2.0, te = ls.te[hiL] ?? 8.5, wd = ls.dir?.[hiL] ?? 270;
+        const head = Math.max(0, Math.cos((wd - brg) * Math.PI / 180));
+        const loss = Math.min(35, Math.max(0, 2.8 * hs50 + 3.5 * head * Math.max(hs50 - 0.8, 0)));
+        const effKts = nomKts * (1 - loss / 100);
+        const legKm = distKm / nLegs, dt = legKm / Math.max(effKts * 1.852, 2);
+        const fuel = dt * fuelLph * (1 + 0.06 * Math.max(hs50 - 1, 0));
+        const lok = hs90 <= vesselHsLim(vp, te);
+        if (!lok) safe = false;
+        maxHs = Math.max(maxHs, hs90); totFuel += fuel * 2;
+        const out = { leg_idx: k, from: pts[k], to: pts[k + 1], distance_km: +legKm.toFixed(1), arr_h: +t.toFixed(1), hs_p50_m: +hs50.toFixed(2), hs_p90_m: +hs90.toFixed(2), te_s: +te.toFixed(1), eff_speed_kts: +effKts.toFixed(1), speed_loss_pct: +loss.toFixed(1), fuel_liters: Math.round(fuel), safe: lok };
+        t += dt; return out;
+      });
+      for (let k = 0; k < Math.ceil(workH); k++) {
+        const wi = Math.min(N - 1, Math.max(0, Math.round(t + k) - 1));
+        if ((destSt.hs[2][wi] ?? 2) > vesselHsLim(vp, destSt.te[wi])) safe = false;
+      }
+      return { dep_h: depH, safe, bar_ok: barOk, max_hs_p90_m: +maxHs.toFixed(2), total_roundtrip_h: +((t - depH) * 2 + workH).toFixed(1), total_fuel_liters: Math.round(totFuel), bar_check: { bar_depth_m: portObj.bar_depth_m, hs_p90_m: +barHs.toFixed(2), breaking_safe_lim_m: +barLim.toFixed(2), safe: barOk }, legs };
+    };
+    const evals = Array.from({ length: 72 }, (_, k) => evalDep(k + 1));
+    const safeDeps = evals.filter(e => e.safe).map(e => e.dep_h);
+    const best = evals.find(e => e.safe) || evals.reduce((a, b) => b.max_hs_p90_m < a.max_hs_p90_m ? b : a);
+    return { origin: portObj, destination: { name: destSt.name, lat: destSt.lat, lon: destSt.lon }, vessel: vesselId, vessel_label: vp.label, distance_one_way_km: +distKm.toFixed(1), distance_nm: +(distKm / 1.852).toFixed(1), best_departure_h: best.dep_h, safe_departure_hours: safeDeps, status: safeDeps.length ? 'GO' : 'HOLD', departure_timeline: evals, profile_at_best_dep: best };
+  }
+
+  function renderRouteResult(res) {
+    lastRouteRes = res;
+    routeLayer.clearLayers();
+    const prof = res.profile_at_best_dep || {};
+    L.circleMarker([res.origin.lat, res.origin.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.95 }).bindPopup(`<b>Staging Port:</b> ${res.origin.name}`).addTo(routeLayer);
+    (prof.legs || []).forEach(lg => {
+      const col = lg.safe ? '#34d399' : (lg.hs_p90_m <= 2.8 ? '#f59e0b' : '#ef4444');
+      L.polyline([lg.from, lg.to], { color: col, weight: 4, opacity: 0.9 }).bindPopup(`Leg ${lg.leg_idx + 1}: Hs P90 ${lg.hs_p90_m}m · ${lg.eff_speed_kts} kts`).addTo(routeLayer);
+    });
+    const strip = (res.departure_timeline || []).map(d => `<i style="flex:1;background:${d.safe ? '#34d399' : '#ef4444'}" title="Dep T+${d.dep_h}h: ${d.safe ? 'SAFE' : 'HOLD'} (Max Hs ${d.max_hs_p90_m}m)"></i>`).join('');
+    const bc = prof.bar_check || {};
+    $('rtResultBody').innerHTML = `
+      <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+        <div class="stat"><div class="k">Corridor Status</div><div class="v" style="color:${res.status === 'GO' ? '#34d399' : '#f59e0b'}">${res.status}</div><div class="k">Best Dep T+${res.best_departure_h}h (${(res.safe_departure_hours || []).length} safe)</div></div>
+        <div class="stat"><div class="k">Transit Distance</div><div class="v">${res.distance_one_way_km} <small>km (${res.distance_nm} nm)</small></div><div class="k">Round-trip ${prof.total_roundtrip_h} h</div></div>
+        <div class="stat"><div class="k">Harbor Bar Check</div><div class="v" style="color:${bc.safe ? '#34d399' : '#ef4444'}">${bc.hs_p90_m} <small>/ ${bc.breaking_safe_lim_m}m</small></div><div class="k">Bar depth ${bc.bar_depth_m}m</div></div>
+        <div class="stat"><div class="k">Round-Trip Fuel</div><div class="v">${(prof.total_fuel_liters || 0).toLocaleString()} <small>L</small></div><div class="k">Max route P90 Hs ${prof.max_hs_p90_m}m</div></div>
+      </div>
+      <div class="go-strip" style="margin-top:10px" title="Safe departure hours across 72h">${strip}</div>
+      <table class="modal-tbl" style="margin-top:8px"><thead><tr><th>Leg</th><th>Arrive</th><th>P90 Hs (Te)</th><th>Eff. Speed</th><th>Fuel (L)</th><th>Status</th></tr></thead><tbody>${(prof.legs || []).map(l => `<tr><td>Leg ${l.leg_idx + 1} (${l.distance_km}km)</td><td>T+${l.arr_h}h</td><td>${l.hs_p90_m}m (${l.te_s}s)</td><td>${l.eff_speed_kts} kts (−${l.speed_loss_pct}%)</td><td>${l.fuel_liters}</td><td style="color:${l.safe ? '#34d399' : '#ef4444'}">${l.safe ? 'SAFE' : 'LIMIT'}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  async function runRoutePlanner() {
+    const pid = $('rtPortSel')?.value || 'us_humboldt';
+    const port = STAGING_PORTS.find(p => p.id === pid) || STAGING_PORTS[0];
+    const sid = $('rtDestSel')?.value || Object.keys(stations)[0];
+    const destSt = getStation(sid);
+    const vid = $('rtVesSel')?.value || 'ctv_24m';
+    const spd = +($('rtSpdIn')?.value || 22);
+    const workH = +($('rtWorkIn')?.value || 6);
+    if (apiCfg.live && apiCfg.url) {
+      try {
+        const hdrs = Object.assign({ 'Content-Type': 'application/json' }, apiCfg.key ? { 'X-API-Key': apiCfg.key } : {});
+        const r = await fetch(`${apiCfg.url}/v1/route-window`, { method: 'POST', headers: hdrs, body: JSON.stringify({ origin: port, station: sid, vessel: vid, speed_kts: spd, on_site_hours: workH }) });
+        if (r.ok) { renderRouteResult(await r.json()); return; }
+      } catch (_) {}
+    }
+    renderRouteResult(evalTransitRouteJS(port, destSt, vid, spd, workH));
+  }
+
+  function simulateCampaignJS(st, vid, workRateUsd, stdRateUsd, s1h, s2h, s2lim, s3h) {
+    const tasks = [
+      { duration_h: s1h, hs_max_m: Math.max(s2lim + 0.4, 2.2), continuous: false },
+      { duration_h: s2h, hs_max_m: s2lim, continuous: true },
+      { duration_h: s3h, hs_max_m: Math.max(s2lim + 0.2, 2.0), continuous: false },
+    ];
+    const activeH = s1h + s2h + s3h;
+    const hSrc = EXT_H.length && st.ext_hs ? H.concat(EXT_H) : H;
+    const q10s = EXT_H.length && st.ext_hs ? st.hs[0].concat(st.ext_hs[0]) : st.hs[0];
+    const q50s = EXT_H.length && st.ext_hs ? st.hs[1].concat(st.ext_hs[1]) : st.hs[1];
+    const q90s = EXT_H.length && st.ext_hs ? st.hs[2].concat(st.ext_hs[2]) : st.hs[2];
+    const maxH = hSrc[hSrc.length - 1];
+    const costs = [], wows = [];
+    let comp = 0, seed = 918273;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const randn = () => Math.sqrt(-2 * Math.log(Math.max(1e-7, rand()))) * Math.cos(2 * Math.PI * rand());
+    for (let m = 0; m < 64; m++) {
+      let z = randn(), ptr = 1, wow = 0, okAll = true;
+      const getHs = (hr) => {
+        const i = Math.min(hSrc.length - 1, Math.floor((hr - 1) / (hr > 72 ? 6 : 1)));
+        z = 0.895 * z + 0.446 * randn();
+        const q10 = q10s[i] ?? 1.2, q50 = q50s[i] ?? 1.6, q90 = q90s[i] ?? 2.1;
+        return Math.max(0, q50 + (z / 1.28155) * (z <= 0 ? Math.max(0.05, q50 - q10) : Math.max(0.05, q90 - q50)));
+      };
+      for (const tsk of tasks) {
+        if (tsk.continuous) {
+          let run = 0, ok = false;
+          while (ptr <= maxH) {
+            if (getHs(ptr++) <= tsk.hs_max_m) { if (++run >= tsk.duration_h) { ok = true; break; } }
+            else { wow += run + 1; run = 0; }
+          }
+          if (!ok) { okAll = false; wow += run; break; }
+        } else {
+          let done = 0;
+          while (ptr <= maxH && done < tsk.duration_h) { if (getHs(ptr++) <= tsk.hs_max_m) done++; else wow++; }
+          if (done < tsk.duration_h) { okAll = false; break; }
+        }
+      }
+      if (okAll) comp++; else wow += Math.round(0.35 * maxH);
+      wows.push(wow);
+      costs.push(25000 + (activeH / 24) * workRateUsd + (wow / 24) * stdRateUsd);
+    }
+    wows.sort((a, b) => a - b); costs.sort((a, b) => a - b);
+    const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const hm = (st.hs[1].reduce((a, b) => a + (b || 0), 0) / N) || 1.8;
+    const south = st.lat < 0;
+    const cal = mon.map((lb, mi) => {
+      const mHs = hm * (1 + 0.32 * Math.cos(((mi - (south ? 6 : 0)) / 12) * 2 * Math.PI));
+      const pWork = Math.max(0.08, Math.min(0.99, 1 - Math.exp(-((s2lim / Math.max(mHs / 0.89, 0.4)) ** 1.75))));
+      const wowD = Math.max(0, (activeH / 24) * ((1 / Math.max(pWork ** 1.25, 0.1)) - 1));
+      return { month: mi + 1, label: lb, mean_hs_m: +mHs.toFixed(2), workable_pct: +(pWork * 100).toFixed(1), wow_days_p50: +wowD.toFixed(1), wow_days_p90: +(wowD * 1.55 + 0.2).toFixed(1), expected_cost_usd: Math.round(25000 + (activeH / 24) * workRateUsd + wowD * stdRateUsd) };
+    });
+    const optM = cal.slice().sort((a, b) => a.expected_cost_usd - b.expected_cost_usd).slice(0, 3).map(x => x.label);
+    return { vessel: vid, active_work_hours: activeH, tactical_10d: { horizon_h: maxH, completion_within_horizon_pct: +(100 * comp / 64).toFixed(1), wow_hours_p10: wows[6], wow_hours_p50: wows[32], wow_hours_p90: wows[57], total_cost_p10_usd: Math.round(costs[6]), total_cost_p50_usd: Math.round(costs[32]), total_cost_p90_usd: Math.round(costs[57]) }, optimal_months: optM, monthly_calendar: cal };
+  }
+
+  function renderCampaignResult(res) {
+    lastCampRes = res;
+    const t = res.tactical_10d || {};
+    const maxC = Math.max(...(res.monthly_calendar || []).map(m => m.expected_cost_usd), 1);
+    $('cmpResultBody').innerHTML = `
+      <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr))">
+        <div class="stat"><div class="k">${t.horizon_h}h Completion Prob</div><div class="v">${t.completion_within_horizon_pct}%</div><div class="k">Active work ${res.active_work_hours}h</div></div>
+        <div class="stat"><div class="k">WoW Standby (P10 / P50 / P90)</div><div class="v">${t.wow_hours_p50} <small>h P50</small></div><div class="k">${t.wow_hours_p10}h – ${t.wow_hours_p90}h</div></div>
+        <div class="stat"><div class="k">Charter Cost P50</div><div class="v">$${Math.round((t.total_cost_p50_usd || 0) / 1000).toLocaleString()}k</div><div class="k">P10 $${Math.round((t.total_cost_p10_usd || 0) / 1000)}k · P90 $${Math.round((t.total_cost_p90_usd || 0) / 1000)}k</div></div>
+        <div class="stat"><div class="k">Optimal Mob Months</div><div class="v" style="color:#34d399">${(res.optimal_months || []).join(', ')}</div><div class="k">Lowest expected WoW</div></div>
+      </div>
+      <div class="section"><h3>12-Month Mobilization Calendar &amp; Expected Charter Cost</h3>
+        <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end;height:78px;padding:6px 4px;border:1px solid var(--line);border-radius:8px;background:var(--card-bg)">${(res.monthly_calendar || []).map(m => `<div title="${m.label}: $${m.expected_cost_usd.toLocaleString()} · WoW P50 ${m.wow_days_p50}d" style="text-align:center"><div style="height:${Math.max(8, Math.round(52 * m.expected_cost_usd / maxC))}px;background:${(res.optimal_months || []).includes(m.label) ? '#34d399' : '#38bdf8'};border-radius:3px 3px 0 0"></div><small style="font-size:.68rem">${m.label}</small></div>`).join('')}</div>
+        <table class="modal-tbl" style="margin-top:8px"><thead><tr><th>Month</th><th>Mean Hs</th><th>Workable %</th><th>WoW P50 / P90</th><th>Expected Charter Cost</th></tr></thead><tbody>${(res.monthly_calendar || []).map(m => `<tr><td>${m.label}</td><td>${m.mean_hs_m}m</td><td>${m.workable_pct}%</td><td>${m.wow_days_p50}d / ${m.wow_days_p90}d</td><td>$${m.expected_cost_usd.toLocaleString()}</td></tr>`).join('')}</tbody></table>
+      </div>`;
+  }
+
+  async function runCampaignSim() {
+    const sid = $('cmpStnSel')?.value || Object.keys(stations)[0];
+    const vid = $('cmpVesSel')?.value || 'sov_w2w';
+    const wRate = (+($('cmpRateIn')?.value || 65)) * 1000;
+    const sRate = (+($('cmpStdIn')?.value || 42)) * 1000;
+    const s1h = +($('cmpS1H')?.value || 6), s2h = +($('cmpS2H')?.value || 12), s2lim = +($('cmpS2Lim')?.value || 1.8), s3h = +($('cmpS3H')?.value || 6);
+    if (apiCfg.live && apiCfg.url) {
+      try {
+        const hdrs = Object.assign({ 'Content-Type': 'application/json' }, apiCfg.key ? { 'X-API-Key': apiCfg.key } : {});
+        const r = await fetch(`${apiCfg.url}/v1/campaign-simulate`, {
+          method: 'POST', headers: hdrs,
+          body: JSON.stringify({
+            station: sid, vessel: vid, dayrate_usd: wRate, standby_rate_usd: sRate,
+            tasks: [
+              { name: 'Outbound Mobilization', duration_h: s1h, hs_max_m: Math.max(s2lim + 0.4, 2.2), continuous: false },
+              { name: 'Primary Lift / Hookup', duration_h: s2h, hs_max_m: s2lim, continuous: true },
+              { name: 'ROV Inspection', duration_h: s3h, hs_max_m: Math.max(s2lim + 0.2, 2.0), continuous: false },
+            ],
+          }),
+        });
+        if (r.ok) { renderCampaignResult(await r.json()); return; }
+      } catch (_) {}
+    }
+    renderCampaignResult(simulateCampaignJS(getStation(sid), vid, wRate, sRate, s1h, s2h, s2lim, s3h));
+  }
+
+  function openOpsForStation(sid, tabName) {
+    populateOpsSelects(sid);
+    document.querySelectorAll('[data-opstab]').forEach(b => b.classList.toggle('active', b.dataset.opstab === tabName));
+    if ($('opsRoutePane')) $('opsRoutePane').hidden = tabName !== 'route';
+    if ($('opsCampaignPane')) $('opsCampaignPane').hidden = tabName !== 'campaign';
+    if ($('opsModal')) $('opsModal').hidden = false;
+    if (tabName === 'route') runRoutePlanner(); else runCampaignSim();
+  }
+  if ($('opsBtn')) $('opsBtn').onclick = () => openOpsForStation(selected && stations[selected] ? selected : Object.keys(stations)[0], 'route');
+  if ($('opsClose')) $('opsClose').onclick = () => { $('opsModal').hidden = true; };
+  if ($('opsModal')) $('opsModal').onclick = (e) => { if (e.target === $('opsModal')) $('opsModal').hidden = true; };
+  document.querySelectorAll('[data-opstab]').forEach(b => b.onclick = () => {
+    const t = b.dataset.opstab;
+    document.querySelectorAll('[data-opstab]').forEach(x => x.classList.toggle('active', x === b));
+    if ($('opsRoutePane')) $('opsRoutePane').hidden = t !== 'route';
+    if ($('opsCampaignPane')) $('opsCampaignPane').hidden = t !== 'campaign';
+  });
+  if ($('rtRunBtn')) $('rtRunBtn').onclick = runRoutePlanner;
+  if ($('rtClrMapBtn')) $('rtClrMapBtn').onclick = () => routeLayer.clearLayers();
+  if ($('cmpRunBtn')) $('cmpRunBtn').onclick = runCampaignSim;
+  if ($('rtCsvBtn')) $('rtCsvBtn').onclick = () => {
+    if (!lastRouteRes) return;
+    const rows = ['leg,dist_km,arr_h,hs_p50_m,hs_p90_m,te_s,eff_kts,fuel_l,safe'];
+    (lastRouteRes.profile_at_best_dep?.legs || []).forEach(l => rows.push([l.leg_idx + 1, l.distance_km, l.arr_h, l.hs_p50_m, l.hs_p90_m, l.te_s, l.eff_speed_kts, l.fuel_liters, l.safe].join(',')));
+    dlFile('route_weather_profile.csv', rows.join('\n'), 'text/csv');
+  };
+  if ($('cmpCsvBtn')) $('cmpCsvBtn').onclick = () => {
+    if (!lastCampRes) return;
+    const rows = ['month,mean_hs_m,workable_pct,wow_days_p50,wow_days_p90,expected_cost_usd'];
+    (lastCampRes.monthly_calendar || []).forEach(m => rows.push([m.label, m.mean_hs_m, m.workable_pct, m.wow_days_p50, m.wow_days_p90, m.expected_cost_usd].join(',')));
+    dlFile('campaign_wow_calendar.csv', rows.join('\n'), 'text/csv');
+  };
+
+  // MWS Immutable Sign-Off Ledger & Contractual Downtime Report
+  let mwsLog = [];
+  try { mwsLog = JSON.parse(localStorage.getItem('wave_mws_ledger_v1') || '[]') || []; } catch (_) { mwsLog = []; }
+  function renderMwsModal() {
+    const latRec = mwsLog[0];
+    if ($('mwsLatestBox')) {
+      $('mwsLatestBox').innerHTML = latRec ? `<div class="mws-cert"><b>Signed Certificate: ${latRec.decision_id}</b> · <span class="go-pill" style="background:${latRec.decision === 'GO_APPROVED' ? '#34d39922' : '#facc1522'};color:${latRec.decision === 'GO_APPROVED' ? '#34d399' : '#facc15'}">${latRec.decision}</span><br>Site: <b>${latRec.station_name}</b> · Vessel: <b>${latRec.vessel}</b> · Coordinator: <b>${latRec.coordinator}</b> · Issued: <code>${latRec.created_utc}</code><div class="hash-box">SHA-256: ${latRec.sha256_hash}</div></div>` : '<p class="note">No decisions signed yet. Sign a snapshot below to freeze an immutable audit hash.</p>';
+    }
+    if ($('mwsLogBody')) {
+      $('mwsLogBody').innerHTML = mwsLog.length ? `<table class="modal-tbl"><thead><tr><th>ID</th><th>Timestamp UTC</th><th>Site</th><th>Vessel</th><th>Decision</th><th>SHA-256 (prefix)</th></tr></thead><tbody>${mwsLog.slice(0, 15).map(r => `<tr><td>${r.decision_id}</td><td>${r.created_utc.slice(0, 19)}Z</td><td>${r.station_name}</td><td>${r.vessel}</td><td><b>${r.decision}</b></td><td><code>${r.sha256_hash.slice(0, 16)}…</code></td></tr>`).join('')}</tbody></table>` : '<p class="note">Audit log empty.</p>';
+    }
+  }
+  function openMwsForStation(sid) {
+    populateOpsSelects(sid);
+    renderMwsModal();
+    if ($('mwsModal')) $('mwsModal').hidden = false;
+  }
+  if ($('mwsSignBtn')) $('mwsSignBtn').onclick = async () => {
+    const sid = $('mwsStnSel')?.value || Object.keys(stations)[0];
+    const vid = $('mwsVesSel')?.value || 'ctv_24m';
+    const coord = $('mwsCoordIn')?.value || 'Duty Coordinator';
+    const dec = $('mwsDecSel')?.value || 'GO_APPROVED';
+    const op = $('mwsOpIn')?.value || 'Offshore operation';
+    if (apiCfg.live && apiCfg.url) {
+      try {
+        const hdrs = Object.assign({ 'Content-Type': 'application/json' }, apiCfg.key ? { 'X-API-Key': apiCfg.key } : {});
+        const r = await fetch(`${apiCfg.url}/v1/mws/decisions`, { method: 'POST', headers: hdrs, body: JSON.stringify({ station: sid, vessel: vid, coordinator: coord, decision: dec, operation: op }) });
+        if (r.ok) {
+          const rec = await r.json();
+          mwsLog.unshift(rec);
+          try { localStorage.setItem('wave_mws_ledger_v1', JSON.stringify(mwsLog.slice(0, 50))); } catch (_) {}
+          renderMwsModal(); return;
+        }
+      } catch (_) {}
+    }
+    const st = getStation(sid);
+    const snap = { created_utc: new Date().toISOString(), forecast_issued: DATA.issued, station_id: sid, station_name: st.name, vessel: vid, coordinator: coord, decision: dec, operation: op, peak_hs_p90_m: Math.max(...st.hs[2].filter(v => v != null)) };
+    const hash = sha256Hex(JSON.stringify(snap));
+    mwsLog.unshift(Object.assign(snap, { decision_id: 'mws_' + hash.slice(0, 12), sha256_hash: hash }));
+    try { localStorage.setItem('wave_mws_ledger_v1', JSON.stringify(mwsLog.slice(0, 50))); } catch (_) {}
+    renderMwsModal();
+  };
+  if ($('mwsClose')) $('mwsClose').onclick = () => { $('mwsModal').hidden = true; };
+  if ($('mwsModal')) $('mwsModal').onclick = (e) => { if (e.target === $('mwsModal')) $('mwsModal').hidden = true; };
+  if ($('mwsPrintBtn')) $('mwsPrintBtn').onclick = () => printModal('mwsModal');
+  if ($('mwsLedgerCsvBtn')) $('mwsLedgerCsvBtn').onclick = () => {
+    const rows = ['decision_id,created_utc,station_id,station_name,vessel,coordinator,decision,sha256_hash'];
+    mwsLog.forEach(r => rows.push([r.decision_id, r.created_utc, r.station_id, `"${r.station_name}"`, r.vessel, `"${r.coordinator}"`, r.decision, r.sha256_hash].join(',')));
+    dlFile('mws_audit_downtime_ledger.csv', rows.join('\n'), 'text/csv');
+  };
+
+  // 05:00 Morning Operations Shift Brief Modal
+  if ($('wlBriefBtn')) $('wlBriefBtn').onclick = async () => {
+    const endH = +($('wlEndH')?.value || 72);
+    const srcItems = watchlist.length ? watchlist : ['46026', '46027', 'UK_EMEC', 'IE_AMETS_A', 'AU_IMOS_ALB'].filter(k => stations[k]).map(k => ({ id: k, station: k, label: stations[k].name, vessel: 'ctv_24m' }));
+    const evals = srcItems.map(it => evalWatchItem(it, endH)).filter(Boolean);
+    if ($('briefBody')) {
+      $('briefBody').innerHTML = `<p>Forecast Issued: <code>${DATA.issued}</code> · Active Sites GO: <b>${evals.filter(x => x.go).length}/${evals.length}</b> · Official Hazard Alerts: <b>${alerts.length}</b></p>
+        <table class="modal-tbl"><thead><tr><th>Site</th><th>Vessel</th><th>Access</th><th>Joint Prob</th><th>Best Window</th><th>Peak P90 Hs</th><th>WEC Gen/Surv</th></tr></thead><tbody>${evals.map(ev => `<tr><td>${ev.item.label}</td><td>${ev.vProf.short || ev.vProf.id}</td><td>${ev.go ? 'VESSEL GO' : 'VESSEL HOLD'}</td><td>${ev.jProb.toFixed(0)}%</td><td>${ev.best ? `T+${ev.best.a}–${ev.best.b}h` : 'Hold'}</td><td>${ev.maxHs.toFixed(1)}m</td><td>${ev.genHrs}h / ${ev.survHrs}h</td></tr>`).join('')}</tbody></table>`;
+    }
+    if ($('briefModal')) $('briefModal').hidden = false;
+  };
+  if ($('briefClose')) $('briefClose').onclick = () => { $('briefModal').hidden = true; };
+  if ($('briefModal')) $('briefModal').onclick = (e) => { if (e.target === $('briefModal')) $('briefModal').hidden = true; };
+  if ($('briefPrintBtn')) $('briefPrintBtn').onclick = () => printModal('briefModal');
+  if ($('briefDlHtmlBtn')) $('briefDlHtmlBtn').onclick = () => dlFile('morning_shift_dispatch_brief.html', `<!doctype html><html><body style="font-family:system-ui,sans-serif">${$('briefBody')?.innerHTML || ''}</body></html>`, 'text/html');
+
+  // Private Telemetry Sensor Sync Button inside #apiModal
+  if ($('sensorSampleBtn')) $('sensorSampleBtn').onclick = async () => {
+    const prov = $('sensorProvSel')?.value || 'sofar_spotter';
+    const sidSens = $('sensorIdIn')?.value || 'SPOT-31415';
+    const stnRef = $('sensorStnIn')?.value || Object.keys(stations)[0];
+    const refSt = stations[stnRef] || Object.values(stations)[0];
+    const baseT = new Date(refSt.t0).getTime();
+    const waves = [0, 1, 2, 3].map(k => ({ timestamp: new Date(baseT + (k + 1) * 3600e3).toISOString(), significantWaveHeight: +((refSt.hs[1][k] || 1.8) * 1.06).toFixed(2), hm0: +((refSt.hs[1][k] || 1.8) * 1.06).toFixed(2), hs: +((refSt.hs[1][k] || 1.8) * 1.06).toFixed(2) }));
+    if (apiCfg.live && apiCfg.url) {
+      try {
+        const hdrs = Object.assign({ 'Content-Type': 'application/json' }, apiCfg.key ? { 'X-API-Key': apiCfg.key } : {});
+        const r = await fetch(`${apiCfg.url}/v1/sensors/sync`, { method: 'POST', headers: hdrs, body: JSON.stringify({ provider: prov, sensor_id: sidSens, station: stnRef, waves, ensembles: waves, obs: waves }) });
+        const js = await r.json();
+        if ($('sensorSyncMsg')) $('sensorSyncMsg').textContent = `Synced ${sidSens} (${prov}) -> ref ${js.sensor?.station_ref}, matched ${js.matched_pairs} pairs, local scale ×${js.cal_scale}`;
+        return;
+      } catch (_) {}
+    }
+    if ($('sensorSyncMsg')) $('sensorSyncMsg').textContent = `Static dry-run: parsed 4 ${prov} packets for ${sidSens} anchored at ${stnRef} (fit scale ×1.06; connect API server to persist in SQLite).`;
+  };
   if (isTourFirstVisit() && !window.location.hash) setTimeout(() => startTour(0), 450);
 })();

@@ -157,8 +157,19 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 .tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); display: block; }
 .tour-dots i.on { background: var(--accent); width: 14px; border-radius: 99px; }
 .tour-btns { display: flex; gap: 6px; align-items: center; }
+.ops-tabs { display: flex; gap: 6px; margin: 10px 0 12px; padding: 3px; border-radius: 10px; background: var(--ctrl-bg); border: 1px solid var(--line); width: fit-content; }
+.polar-wrap { display: grid; grid-template-columns: 148px 1fr; gap: 10px; align-items: center; margin-top: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card-bg); }
+.hash-box { font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; word-break: break-all; background: var(--ctrl-bg); padding: 6px 8px; border-radius: 7px; border: 1px solid var(--line); margin-top: 6px; }
+.mws-cert { border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; background: var(--card-bg); font-size: 0.86rem; }
+@media (max-width: 520px) { .polar-wrap { grid-template-columns: 1fr; } }
 @media print {
-  #map, .top-panel, .pref-bar, .time-panel, .close, .exp-row, .leaflet-control-container, .modal-ovl, .tour-ring, .tour-card { display: none !important; }
+  #map, .top-panel, .pref-bar, .time-panel, .close, .exp-row, .noprint, .leaflet-control-container, .tour-ring, .tour-card { display: none !important; }
+  body:not(.printing-modal) .modal-ovl { display: none !important; }
+  body.printing-modal .drawer { display: none !important; }
+  body.printing-modal .modal-ovl:not(.printme) { display: none !important; }
+  body.printing-modal .modal-ovl.printme { position: static !important; background: none !important; padding: 0 !important; display: block !important; }
+  body.printing-modal .modal-ovl.printme .modal-card { max-height: none !important; width: 100% !important; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #111 !important; }
+  body.printing-modal .modal-ovl.printme .modal-card * { color: #111 !important; }
   .drawer { position: static !important; width: 100% !important; height: auto !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important; }
   .drawer * { color: #111 !important; }
 }
