@@ -101,14 +101,26 @@
     const r2 = (whs != null && wtp != null) ? stockdonRunup(whs, wtp, gaugeSlope) : ((g.runup_r2_m?.[i] || 0) * (gaugeSlope / 0.05));
     return base + r2;
   }
+  function stdNormCdf(z) {
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const d = 0.39894228 * Math.exp(-0.5 * z * z);
+    const p = d * t * (0.31938153 + t * (-0.35656378 + t * (1.78147794 + t * (-1.82125598 + 1.33027443 * t))));
+    return z >= 0 ? 1 - p : p;
+  }
   function floodAt(gid, i) {
     const g = gauges[gid], th = g.thresholds;
     if (i >= N) return { lvl: 0, r: [] };
-    const m = gaugeTwlAt(g, 1, i), hi = gaugeTwlAt(g, 2, i); let fl = 0;
+    const lo = gaugeTwlAt(g, 0, i), m = gaugeTwlAt(g, 1, i), hi = gaugeTwlAt(g, 2, i);
     if (m == null) return { lvl: 0, r: [] };
-    if (m > th.moderate) fl = 3; else if (m > th.minor) fl = 2; else if (hi > th.minor) fl = 1;
+    const sigLo = Math.max(0.03, (m - (lo ?? m)) / 1.28155), sigHi = Math.max(0.03, ((hi ?? m) - m) / 1.28155);
+    const zMinor = (th.minor - m) / (th.minor >= m ? sigHi : sigLo);
+    const pFloodPct = Math.round(Math.max(0, Math.min(100, (1 - stdNormCdf(zMinor)) * 100)));
+    let fl = 0;
+    if (m > th.moderate) fl = 3;
+    else if (m > th.minor || pFloodPct >= 50) fl = 2;
+    else if (pFloodPct >= 25) fl = 1;
     const tag = gaugeSlope > 0 ? `open-coast TWL+R2% (β=${gaugeSlope.toFixed(2)})` : 'harbor water level';
-    return { lvl: fl, r: fl ? [`${['', 'Possible', 'Likely', 'Significant'][fl]} coastal flooding at ${g.name}: ${tag} ${m.toFixed(2)} m (P90 ${hi.toFixed(2)}) vs minor ${th.minor.toFixed(2)} m above MHHW`] : [] };
+    return { lvl: fl, pFloodPct, r: fl ? [`${['', 'Watch', 'Warning', 'Significant'][fl]} coastal flooding at ${g.name} (P(Flood) ${pFloodPct}%): ${tag} ${m.toFixed(2)} m (P90 ${(hi ?? m).toFixed(2)}) vs minor ${th.minor.toFixed(2)} m above MHHW`] : [] };
   }
   // warning level at lead index i for station sid -> {lvl, reasons[]}
   function warnAt(sid, i) {
