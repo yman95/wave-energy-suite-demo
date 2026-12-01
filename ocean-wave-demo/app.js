@@ -569,12 +569,32 @@
 
   // Optional REST API backend (auto-enabled on api/server.py via WAVE_API_AUTO or user URL)
   const apiCfg = { url: '', key: '', live: false, info: null };
+  function updateApiSnippet() {
+    const pre = $('apiSnippetPre');
+    if (!pre) return;
+    const base = apiCfg.url || window.WAVE_API_AUTO || 'http://localhost:8080';
+    const stn = (selected && stations[selected]) ? selected : (stations['46026'] ? '46026' : Object.keys(stations)[0]);
+    const stObj = getStation(selected);
+    const locArg = stObj && !stations[selected] ? `lat=${stObj.lat.toFixed(3)}, lon=${stObj.lon.toFixed(3)}` : `station="${stn}"`;
+    const qStr = stObj && !stations[selected] ? `lat=${stObj.lat.toFixed(3)}&lon=${stObj.lon.toFixed(3)}` : `station=${stn}`;
+    pre.textContent =
+`# Python SDK (zero third-party dependencies — repo: sdk/wave_suite_client.py)
+from sdk import WaveSuiteClient
+client = WaveSuiteClient("${base}"${apiCfg.key ? `, api_key="${apiCfg.key}"` : ''})
+fc = client.forecast(${locArg})
+fleet = client.fleet_windows([{"station": "${stn}", "vessel": "${win.vessel || 'ctv_24m'}"}])
+client.export_netcdf("wave_forecast.nc", ${locArg}, horizon=${hzMode === '240' ? 240 : 72})
+
+# cURL -> CF-1.8 NetCDF (.nc) download
+curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 72}" -o wave_forecast.nc`;
+  }
   function updateApiUi(msg) {
     if ($('apiBtn')) {
       $('apiBtn').textContent = apiCfg.live ? 'API: Live HGB ✓' : 'API: Static';
       $('apiBtn').classList.toggle('active', apiCfg.live);
     }
     if ($('apiStatusMsg')) $('apiStatusMsg').textContent = msg || (apiCfg.live ? `Connected: ${apiCfg.url} (${apiCfg.info?.n_stations ?? '?'} buoys)` : 'Status: Static fallback mode');
+    updateApiSnippet();
   }
   async function connectApi(url, key, persist) {
     const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
@@ -623,7 +643,14 @@
   if ($('apiBtn')) $('apiBtn').onclick = () => {
     if ($('apiUrlInput')) $('apiUrlInput').value = apiCfg.url || window.WAVE_API_AUTO || '';
     if ($('apiKeyInput')) $('apiKeyInput').value = apiCfg.key || '';
+    updateApiSnippet();
     if ($('apiModal')) $('apiModal').hidden = false;
+  };
+  if ($('apiSnippetCopyBtn')) $('apiSnippetCopyBtn').onclick = () => {
+    const txt = $('apiSnippetPre')?.textContent || '';
+    if (navigator.clipboard && txt) navigator.clipboard.writeText(txt).catch(() => {});
+    const b = $('apiSnippetCopyBtn'), orig = b.textContent;
+    b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = orig; }, 1400);
   };
   if ($('apiClose')) $('apiClose').onclick = () => { if ($('apiModal')) $('apiModal').hidden = true; };
   if ($('apiModal')) $('apiModal').onclick = (e) => { if (e.target === $('apiModal')) $('apiModal').hidden = true; };
@@ -797,10 +824,48 @@
         ].join(','));
       });
       dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_forecast.csv`, rows.join('\n'), 'text/csv');
+    } else if (kind === 'netcdf_json') {
+      const cfMeta = {
+        Conventions: 'CF-1.8',
+        title: 'Wave Prediction & Offshore Energy Suite Forecast (CF-1.8 JSON Preview)',
+        note: 'Connect Live API Server (api/server.py) for native binary NetCDF-4 (.nc) export via GET /v1/export/netcdf.',
+        station_id: sid, name: s.name, latitude: s.lat, longitude: s.lon, t0_utc: s.t0,
+        hours: H,
+        variables: {
+          hs_p10: { units: 'm', standard_name: 'sea_surface_wave_significant_height', data: hsEff[0] },
+          hs_p50: { units: 'm', standard_name: 'sea_surface_wave_significant_height', data: hsEff[1] },
+          hs_p90: { units: 'm', standard_name: 'sea_surface_wave_significant_height', data: hsEff[2] },
+          te: { units: 's', standard_name: 'sea_surface_wave_energy_period', data: s.te },
+          wave_power_p50: { units: 'kW m-1', data: s.P?.[1] || [] },
+          hmax_p90: { units: 'm', standard_name: 'sea_surface_wave_maximum_height', data: s.hmax?.[1] || [] },
+          tide_m: { units: 'm', data: s.coastal_twl?.tide_m || [] },
+        },
+      };
+      dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_cf18.json`, JSON.stringify(cfMeta, null, 2), 'application/json');
     } else {
       const fc = { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] }, properties: { id: sid, name: s.name, t0: s.t0, variant: s.isVirtual ? 'virtual' : (s.variant || 'buoy'), hours: H, ext_hours: EXT_H, hs: hsEff, hmax: s.hmax || null, te: s.te, dir: s.dir || null, hs_sw: s.hs_sw || null, hs_ws: s.hs_ws || null, cross_deg: s.cross_deg || null, curr_ms: s.curr_ms || null, curr_steep: s.curr_steep || null, ext_hs: s.ext_hs || null, P: s.P, wspd: s.wspd || null, local_cal_scale: calScales[sid] ? calScales[sid].scale : 1.0 } }] };
       dlFile(`${sid.replace(/[^a-zA-Z0-9_-]/g, '_')}_forecast.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
     }
+  }
+  async function exportStationNetcdf(sid) {
+    const s = getStation(sid); if (!s) return;
+    if (apiCfg.live && apiCfg.url) {
+      try {
+        const q = stations[sid] ? `station=${encodeURIComponent(sid)}` : `lat=${s.lat.toFixed(4)}&lon=${s.lon.toFixed(4)}`;
+        const hdrs = apiCfg.key ? { 'X-API-Key': apiCfg.key } : {};
+        const r = await fetch(`${apiCfg.url}/v1/export/netcdf?${q}&horizon=${hzMode === '240' ? 240 : 72}`, { headers: hdrs });
+        if (r.ok) {
+          const blob = await r.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `wave_forecast_${sid.replace(/[^a-zA-Z0-9._-]+/g, '_')}.nc`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+          return;
+        }
+      } catch (_) {}
+    }
+    exportStation(sid, 'netcdf_json');
   }
   const hasDevices = DATA.devices && DATA.device_grid && Object.keys(DATA.devices).length > 0;
   const WEC_SURVIVAL_HS = { rm3: 6.5, rm5: 7.0, rm6: 8.0, pb10: 6.0, custom: 6.5 };
@@ -1306,7 +1371,7 @@
       </div>
       ${!isGo && (genHrs > 0 || survHrs > 0) ? `<p class="note" style="margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid rgba(56,189,248,.28);background:var(--card-bg)"><b>Why WEC is Active while Vessel Boarding is on Hold:</b> Moored WECs generate electricity autonomously in energetic swells (${WEC_CUTIN_HS}–${survCut} m) and automatically lock/detune into <b>Storm Survival Mode</b> (&gt;${survCut} m) with no crew needed. Deployment &amp; scheduled service use calm spring/summer windows (~25–40 &ge;24h windows/yr in NW Europe &amp; West NA) or <b>SOV Walk-to-Work</b> vessels (&le;3.0 m). <a href="../site-selection/site_atlas.html" style="color:var(--accent)">Check annual WoW windows in Site Atlas ↗</a></p>` : ''}
       ${calInfo ? `<div class="win-box"><span>Private buoy cal (n=${calInfo.n})</span><span><b>×${calInfo.scale.toFixed(2)}</b> <small>(RMSE ${calInfo.beforeRmse.toFixed(2)}→${calInfo.afterRmse.toFixed(2)} m)</small> <button class="exp-btn" id="clrCalBtn" type="button" style="padding:2px 6px;margin-left:4px">Reset</button></span></div>` : ''}
-      <div class="exp-row"><button class="exp-btn" id="routeSiteBtn" type="button">⛴ Route from Port</button><button class="exp-btn" id="openMwsBtn" type="button">🛡 MWS Sign-Off</button><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
+      <div class="exp-row"><button class="exp-btn" id="routeSiteBtn" type="button">⛴ Route from Port</button><button class="exp-btn" id="openMwsBtn" type="button">🛡 MWS Sign-Off</button><button class="exp-btn" id="expCsvBtn" type="button">Export CSV</button><button class="exp-btn" id="expGeoBtn" type="button">Export GeoJSON</button><button class="exp-btn" id="expNcBtn" type="button" title="Download CF-1.8 NetCDF (.nc) via Live API or CF-1.8 JSON metadata in static mode">Export NetCDF</button><button class="exp-btn" id="printBriefBtn" type="button">Print EOC Brief</button><input type="file" id="calBuoyCsv" accept=".csv" hidden><button class="exp-btn" id="calBuoyBtn" type="button" title="Upload private buoy time,hs CSV to fit local site bias">Calibrate Buoy CSV</button><input type="file" id="vesCsvIn" accept=".csv" hidden><button class="exp-btn" id="vesCsvBtn" type="button" title="Upload custom vessel tp_s,hs_limit_m RAO curve CSV">Upload Vessel RAO</button></div>
       <p class="note">${vProf ? `${vProf.notes || ''} ` : ''}${useDev ? `2D bilinear interpolation of the ${DATA.devices[win.dev].label} electric power matrix across P10/P50/P90 (Hs, Te) trajectories (0 kW above ${survCut} m survival cut-out).` : 'Wave power uses P = ρg²Hs²Te/64π × capture width × efficiency.'} Flood thresholds are NOAA derived levels above MHHW (Sweet et al., 2018). Decision-support only; verify against official warnings.</p></div>`;
     $('detail').innerHTML = html;
     if ($('drawerLayersBtn')) $('drawerLayersBtn').onclick = () => {
@@ -1325,6 +1390,7 @@
     [['wa', 'a'], ['wb', 'b'], ['wcw', 'cw'], ['weff', 'eff'], ['whs', 'hsLim'], ['wsurv', 'survHs'], ['wte', 'teLim'], ['wwind', 'wspdLim'], ['wmin', 'minH']].forEach(([id, k]) => { if ($(id)) $(id).onchange = (e) => { win[k] = +e.target.value; renderDetail(sid); }; });
     if ($('expCsvBtn')) $('expCsvBtn').onclick = () => exportStation(sid, 'csv');
     if ($('expGeoBtn')) $('expGeoBtn').onclick = () => exportStation(sid, 'geojson');
+    if ($('expNcBtn')) $('expNcBtn').onclick = () => exportStationNetcdf(sid);
     if ($('routeSiteBtn')) $('routeSiteBtn').onclick = () => openOpsForStation(sid, 'route', true);
     if ($('openMwsBtn')) $('openMwsBtn').onclick = () => openMwsForStation(sid);
     if ($('printBriefBtn')) $('printBriefBtn').onclick = () => window.print();
@@ -1492,6 +1558,43 @@
     const rows = ['id,label,lat,lon,vessel,status,best_start_h,best_end_h,best_len_h,workable_h,peak_hs_p90_m,peak_hmax_p90_m,cross_sea_h'];
     evals.forEach(ev => rows.push([ev.item.id, `"${ev.item.label}"`, ev.item.lat, ev.item.lon, ev.item.vessel, ev.go ? 'GO' : 'NO-GO', ev.best?.a ?? '', ev.best?.b ?? '', ev.best?.len ?? 0, ev.work, ev.maxHs.toFixed(2), ev.maxHm.toFixed(2), ev.crossHrs].join(',')));
     dlFile('fleet_watchlist_dispatch.csv', rows.join('\n'), 'text/csv');
+  };
+  const initParams = new URLSearchParams(window.location.search);
+  const qMode = initParams.get('mode');
+  if (qMode && ['energy', 'sea', 'warn'].includes(qMode)) {
+    mode = qMode;
+    document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x.dataset.mode === qMode));
+  }
+  const qHz = initParams.get('hz');
+  if (qHz === '240' && EXT_H.length) {
+    hzMode = '240';
+    if ($('hzToggle')) $('hzToggle').querySelectorAll('.hbtn').forEach(x => x.classList.toggle('active', x.dataset.hz === '240'));
+    if ($('hour')) $('hour').max = activeH().length;
+  }
+  const qVes = initParams.get('vessel');
+  if (qVes && VESSELS[qVes]) {
+    win.vessel = qVes;
+    win.minH = VESSELS[qVes].min_window_h || win.minH;
+  }
+  if ($('shareBtn')) $('shareBtn').onclick = () => {
+    const sObj = selected ? getStation(selected) : null;
+    const ctr = map.getCenter();
+    const la = sObj ? sObj.lat : ctr.lat;
+    const lo = sObj ? sObj.lon : ctr.lng;
+    const sp = new URLSearchParams(window.location.search);
+    sp.set('mode', mode);
+    sp.set('hz', hzMode);
+    if (win.vessel) sp.set('vessel', win.vessel);
+    if (routeCfg && routeCfg.plotted && routeCfg.portId && routeCfg.destId) {
+      sp.set('port', routeCfg.portId);
+      sp.set('dest', routeCfg.destId);
+    }
+    const shareUrl = `${window.location.origin}${window.location.pathname}?${sp.toString()}#${la.toFixed(3)},${lo.toFixed(3)}`;
+    try { window.history.replaceState(null, '', `?${sp.toString()}#${la.toFixed(3)},${lo.toFixed(3)}`); } catch (_) {}
+    if (navigator.clipboard) navigator.clipboard.writeText(shareUrl).catch(() => {});
+    const b = $('shareBtn'), orig = b.textContent;
+    b.textContent = '✓ Link Copied';
+    setTimeout(() => { b.textContent = orig; }, 1600);
   };
   refresh();
   const hm = window.location.hash.match(/^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
@@ -2652,7 +2755,12 @@
     }
     if ($('sensorSyncMsg')) $('sensorSyncMsg').textContent = `Static dry-run: parsed 4 ${prov} packets for ${sidSens} anchored at ${stnRef} (fit scale ×1.06; connect API server to persist in SQLite).`;
   };
-  if (routeCfg && routeCfg.plotted && routeCfg.portId && routeCfg.destId && getStation(routeCfg.destId)) {
+  const qPort = initParams.get('port'), qDest = initParams.get('dest');
+  if (qPort && qDest && getStation(qDest)) {
+    saveRouteCfg({ portId: qPort, destId: qDest, vesselId: qVes || routeCfg.vesselId || 'ctv_24m', plotted: true });
+    populateOpsSelects(null, false);
+    runRoutePlanner();
+  } else if (routeCfg && routeCfg.plotted && routeCfg.portId && routeCfg.destId && getStation(routeCfg.destId)) {
     populateOpsSelects(null, false);
     runRoutePlanner();
   }

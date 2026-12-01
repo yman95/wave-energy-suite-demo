@@ -286,7 +286,7 @@
       </div>
       <h1>Wave Prediction &amp; Offshore Energy Suite</h1>
       <p class="lead">
-        Coarse 25–50 km global wave models miss coastal shoaling and sheltering by 25–45%, 99% of coastlines have no buoys, and permitting, vessel RAOs, and IEC bankability live in separate silos. We fuse <b>1974–2026</b> government buoys (11.1M+ hrs &amp; 2.89M spectral T<sub>e</sub> rows) and <b>41 years of 18-mission IMOS satellite altimetry</b> (5.50M pts) into a <b>coordinate-free physics-AI engine</b> running in <b>~12.3 ms/station</b> — cutting live operational NWP wave error <b>-26.5%</b>, coastal RMSE up to <b>-48.3%</b>, H<sub>max</sub> error <b>-35.0%</b> vs. Rayleigh, global surge <b>-28.5%</b> vs. IBE, and coastal WEC energy error <b>-46.6% to -53.4%</b> vs. ERA5/WAM025 across 10 ocean basins.
+        Coarse 25–50 km global wave models miss coastal shoaling and sheltering by 25–45%, 99% of coastlines have no buoys, and permitting, vessel RAOs, and IEC bankability live in separate silos. We fuse <b>1974–2026</b> government buoys (11.1M+ hrs &amp; 2.89M spectral T<sub>e</sub> rows) and <b>41 years of 18-mission IMOS satellite altimetry</b> (5.50M pts) into a <b>coordinate-free physics-AI engine</b> running in <b>~12.3 ms/station</b> — cutting live operational NWP wave error <b>-26.5%</b>, coastal RMSE up to <b>-48.3%</b>, H<sub>max</sub> error <b>-40.1%</b> vs. Rayleigh, global surge <b>-28.5%</b> vs. IBE, and coastal WEC energy error <b>-46.6% to -53.4%</b> vs. ERA5/WAM025 across 10 ocean basins.
       </p>
     </header>
 
@@ -378,9 +378,9 @@
             </tr>
             <tr>
               <td>Empirical H<sub>max</sub> (<span class="mono">502,462</span> buoy pairs)</td>
-              <td>Forristall + Miche <span class="mono">0.78d</span> vs. Rayleigh</td>
-              <td class="mono"><span class="ok">0.513 m</span> RMSE · <span class="ok">+0.190 m</span> bias</td>
-              <td>Cuts classic Rayleigh H<sub>max</sub> RMSE <span class="ok">-35.0%</span> (<span class="mono">0.789 m</span>) &amp; over-prediction bias <span class="ok">-66.4%</span> (<span class="mono">+0.566 m</span>), <span class="mono">95.9%</span> P90 safety</td>
+              <td>Forristall (0.952 bandwidth) + Miche <span class="mono">0.78d</span> vs. Rayleigh</td>
+              <td class="mono"><span class="ok">0.473 m</span> RMSE · <span class="ok">+0.002 m</span> bias</td>
+              <td>Cuts classic Rayleigh H<sub>max</sub> RMSE <span class="ok">-40.1%</span> (<span class="mono">0.789 m</span>) &amp; over-prediction bias <span class="ok">-99.6%</span> (<span class="mono">+0.566 m</span>), <span class="mono">90.6%</span> P90 safety</td>
             </tr>
             <tr>
               <td>Virtual Buoy (<span class="mono">v2_virtual</span> Spatial CV)</td>
@@ -417,12 +417,167 @@
       </div>
     </section>
 
+    <!-- AUTO_COMMERCIAL_START -->
+    <section class="panel" id="commercialSection" style="margin-top:22px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <h3 style="margin:0 0 4px">Market Positioning, Pricing &amp; Commercial Readiness</h3>
+          <p class="sub" style="margin:0">More accurate nearshore (<b>-26.5%</b> live / up to <b>-48%</b> coastal), <b>&gt;10,000&times; faster</b> than spectral meshes (<b>~12.3 ms</b>), and 1 unified SaaS/API platform (<span class="mono">docs/COMPETITIVE_LANDSCAPE_AND_OFFERING.md</span>)</p>
+        </div>
+        <div class="actions" style="margin:0">
+          <button class="btn primary" type="button" id="commTabComp" data-comm-tab="comp" style="padding:6px 11px;font-size:0.84rem">vs. 8 Market Models</button>
+          <button class="btn" type="button" id="commTabRoi" data-comm-tab="roi" style="padding:6px 11px;font-size:0.84rem">ROI Calculator &amp; Pricing</button>
+          <button class="btn" type="button" id="commTabSdk" data-comm-tab="sdk" style="padding:6px 11px;font-size:0.84rem">Python SDK &amp; NetCDF API</button>
+        </div>
+      </div>
+
+      <div id="commPaneComp" data-comm-pane="comp" style="margin-top:14px">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Platform / Vendor</th>
+                <th>Core Market Focus</th>
+                <th>Coastal Accuracy &amp; Physics</th>
+                <th>Speed / Delivery</th>
+                <th>Unified Workflow Scope</th>
+                <th>Commercial Model</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(56,189,248,0.08);"><td><b>Wave Prediction Suite (Ours)</b></td><td>Nearshore + 10-Basin Ops, 6-DOF, A* Routing &amp; 15.7k Site Atlas</td><td class="ok">-26.5% Live NWP / up to -48% Coastal RMSE; +0.002m Hmax bias</td><td class="mono">~12.3 ms/stn (&gt;10,000x SWAN)</td><td>Full Stack (Ops + Atlas + GIS + MWS + SDK + NetCDF)</td><td class="mono">$0 / $490 / $2,400/mo (--source noaa clean)</td></tr><tr style=""><td><b>Sofar Ocean (Spotter / Wayfinder)</b></td><td>Proprietary Spotter buoys, ocean weather API, ship routing</td><td class="">Global assimilation + proprietary buoy telemetry</td><td class="mono">Fast API feed</td><td>Buoys + Routing + Webhooks (No WEC Atlas / Indigenous GIS)</td><td class="mono">Hardware capex + Enterprise API</td></tr><tr style=""><td><b>StormGeo (s-Planner / s-Suite)</b></td><td>Offshore O&amp;M weather windows, SIMO motion, fleet routing</td><td class="">Global/regional NWP + 24/7 meteorologist desk</td><td class="mono">Enterprise Portal</td><td>Ops Windows + Motion (No WEC Atlas / Permitting)</td><td class="mono">Custom B2B ($1k+/mo per module)</td></tr><tr style=""><td><b>DTN (NowcastingPro Marine)</b></td><td>10 km marine maps, 2D spectra, 15-day ensembles, tow alerts</td><td class="">Regional NWP post-processing</td><td class="mono">Scheduled / API</td><td>Weather + Tow Alerts (No 12ms Virtual Buoys / LCOE)</td><td class="mono">Custom B2B per asset</td></tr><tr style=""><td><b>DHI (MetOcean on Demand)</b></td><td>Multi-decade hindcasts (1979+), EVA, .NC/.MAT data portal</td><td class="">MIKE 21 SW spectral reanalysis</td><td class="mono">Precomputed Portal</td><td>Hindcast &amp; EVA + API (No live 72h–10d O&amp;M / Routing)</td><td class="mono">~EUR 1.5k–9k+/mo tiered</td></tr><tr style=""><td><b>Fugro MetOcean</b></td><td>Physical wave buoys, LiDAR &amp; bespoke metocean engineering</td><td class="">Physical instrumentation + site studies</td><td class="mono">Consultancy (wks)</td><td>Bankable Field Campaigns (No self-serve SaaS dispatch)</td><td class="mono">High-touch CAPEX ($100k+)</td></tr><tr style=""><td><b>Oceanweather (OWI / GROW)</b></td><td>Basin-scale wind/wave hindcasts &amp; extreme-value JIPs</td><td class="">Hand-edited kinematic wind + 3G wave model</td><td class="mono">Batch study (wks)</td><td>Gold-standard Historical JIPs (No live O&amp;M or API)</td><td class="mono">Bespoke study license</td></tr><tr style=""><td><b>Spire Maritime</b></td><td>Global maritime routing &amp; 14-day satellite GPS-RO API</td><td class="">GPS-RO weather assimilation + global wave grid</td><td class="mono">Fast API feed</td><td>Open-Ocean Shipping (No coastal shoaling / WEC / R2%)</td><td class="mono">SaaS / Vessel API tiers</td></tr><tr style=""><td><b>NREL Marine Energy Atlas</b></td><td>Free US public wave/tidal GIS hindcast atlas</td><td class="">US 32-yr WW3 + SWAN hindcast</td><td class="mono">Static Web GIS</td><td>US Macro-Siting Only (No intl, no live fc, no API/RAO)</td><td class="mono">Free US public web viewer</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="commPaneRoi" data-comm-pane="roi" hidden style="margin-top:14px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:0.82rem;color:var(--muted)">Vessel Preset
+            <select id="roiPresetSel" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit">
+              <option value="18">24m CTV ($18k/day)</option>
+              <option value="65" selected>SOV Walk-to-Work ($65k/day)</option>
+              <option value="145">Heavy-Lift Crane ($145k/day)</option>
+              <option value="175">Cable-Lay Vessel ($175k/day)</option>
+            </select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:0.82rem;color:var(--muted)">Vessel Day-Rate ($k/day)
+            <input type="number" id="roiRateIn" min="5" max="400" step="1" value="65" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:0.82rem;color:var(--muted)">Active Vessels in Fleet
+            <input type="number" id="roiFleetIn" min="1" max="50" step="1" value="2" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:0.82rem;color:var(--muted)">Avoided Standby Days / Vessel / Yr
+            <input type="number" id="roiDaysIn" min="1" max="30" step="0.5" value="3" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit">
+          </label>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:16px">
+          <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)">
+            <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase">Annual Charter Savings</div>
+            <div id="roiSavingsOut" class="mono ok" style="font-size:1.35rem;margin-top:3px">$390,000 / yr</div>
+          </div>
+          <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)">
+            <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase">Recommended Plan</div>
+            <div id="roiTierOut" class="mono" style="font-size:1.05rem;font-weight:700;color:var(--accent);margin-top:5px">Operations Pro ($490/mo)</div>
+          </div>
+          <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)">
+            <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase">Net ROI Multiple</div>
+            <div id="roiMultOut" class="mono ok" style="font-size:1.35rem;margin-top:3px">66.3x ROI</div>
+          </div>
+          <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2)">
+            <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase">Subscription Payback</div>
+            <div id="roiPaybackOut" class="mono" style="font-size:1.25rem;font-weight:700;margin-top:3px">5.5 days</div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+          <div style="padding:14px;border-radius:11px;border:1px solid var(--border);background:var(--surface-2)">
+            <div style="font-size:0.75rem;font-weight:700;color:var(--muted);text-transform:uppercase">Developer Sandbox</div>
+            <div style="font-size:1.35rem;font-weight:700;margin:4px 0">$0 <small style="font-size:0.8rem;color:var(--muted)">/ mo</small></div>
+            <p class="sub" style="margin:0 0 8px;font-size:0.82rem">Full static UI (229 buoys, 15,763 Atlas sites), 60 rpm / 5k calls/mo, Python SDK, CSV &amp; GeoJSON exports.</p>
+          </div>
+          <div style="padding:14px;border-radius:11px;border:1px solid var(--accent);background:rgba(56,189,248,0.08)">
+            <div style="font-size:0.75rem;font-weight:700;color:var(--accent);text-transform:uppercase">Operations Pro (Most Popular)</div>
+            <div style="font-size:1.35rem;font-weight:700;margin:4px 0">$490 <small style="font-size:0.8rem;color:var(--muted)">/ mo</small></div>
+            <p class="sub" style="margin:0 0 8px;font-size:0.82rem">300 rpm / 100k calls/mo, live 10-basin Virtual Buoys, <b>CF-1.8 NetCDF (.nc)</b>, <b>Batch Fleet Windows</b>, HMAC Webhooks &amp; MWS SHA-256 Ledger.</p>
+          </div>
+          <div style="padding:14px;border-radius:11px;border:1px solid var(--teal);background:rgba(45,212,191,0.08)">
+            <div style="font-size:0.75rem;font-weight:700;color:var(--teal);text-transform:uppercase">Enterprise Fleet &amp; Atlas</div>
+            <div style="font-size:1.35rem;font-weight:700;margin:4px 0">$2,400 <small style="font-size:0.8rem;color:var(--muted)">/ mo</small></div>
+            <p class="sub" style="margin:0 0 8px;font-size:0.82rem">2,000 rpm / 1M calls/mo, <code>--source noaa</code> commercial-clean redistribution, multi-tenant SQLite workspaces, private Spotter/ADCP sync, OGC WMS/EDR &amp; 99.9% SLA.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="commPaneSdk" data-comm-pane="sdk" hidden style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+          <div class="actions" style="margin:0">
+            <button class="btn primary" type="button" data-sdk-tab="py" style="padding:5px 10px;font-size:0.8rem">Python SDK</button>
+            <button class="btn" type="button" data-sdk-tab="curl" style="padding:5px 10px;font-size:0.8rem">cURL + CF-1.8 NetCDF</button>
+            <button class="btn" type="button" data-sdk-tab="ogc" style="padding:5px 10px;font-size:0.8rem">QGIS / OGC EDR &amp; SLA</button>
+          </div>
+          <button class="btn teal" type="button" id="copySdkBtn" style="padding:5px 11px;font-size:0.82rem">Copy Code</button>
+        </div>
+        <pre id="sdkPre" style="margin:0;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:0.82rem;white-space:pre-wrap;line-height:1.5"></pre>
+      </div>
+      <script>
+        (function () {
+          function showCommTab(name) {
+            document.querySelectorAll('[data-comm-pane]').forEach(p => p.hidden = p.dataset.commPane !== name);
+            document.querySelectorAll('[data-comm-tab]').forEach(b => b.classList.toggle('primary', b.dataset.commTab === name));
+          }
+          document.querySelectorAll('[data-comm-tab]').forEach(b => b.onclick = () => showCommTab(b.dataset.commTab));
+          showCommTab('comp');
+
+          const preEl = document.getElementById('sdkPre');
+          const SDK_SNIPPETS = {"py": "from sdk import WaveSuiteClient\nclient = WaveSuiteClient(\"http://localhost:8080\", api_key=\"ws_live_...\")\n# 1. Single-call multi-site fleet GO/HOLD + 6-DOF optimal heading\nfleet = client.fleet_windows([\n    {\"station\": \"46026\", \"vessel\": \"ctv_24m\"},\n    {\"lat\": 58.97, \"lon\": -3.40, \"vessel\": \"sov_w2w\"}\n], end_h=72)\nprint(\"Readiness:\", fleet[\"fleet_readiness_pct\"], \"%\")\n# 2. Export CF-1.8 NetCDF (.nc) for OrcaFlex / MIKE / MATLAB\nclient.export_netcdf(\"emec_orkney_72h.nc\", lat=58.97, lon=-3.40)\n# 3. Freeze SHA-256 MWS decision & check SLA\nprint(client.sla()[\"rolling_30d_rmse_m\"], \"m RMSE\")", "curl": "# Download CF-1.8 NetCDF (.nc) for Orkney / EMEC virtual site\ncurl -sSf -H \"X-API-Key: ws_live_...\" \\\n  \"http://localhost:8080/v1/export/netcdf?lat=58.97&lon=-3.40&horizon=72\" \\\n  -o orkney_72h.nc\n\n# Batch fleet window evaluation (up to 50 offshore sites)\ncurl -sSf -X POST http://localhost:8080/v1/fleet/windows \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"sites\":[{\"station\":\"46026\",\"vessel\":\"ctv_24m\"},{\"lat\":58.97,\"lon\":-3.40,\"vessel\":\"sov_w2w\"}]}'\n\n# Provision API key & trigger HMAC-SHA256 webhook test\ncurl -sSf -X POST http://localhost:8080/v1/keys -H \"Content-Type: application/json\" -d '{\"label\":\"ops\",\"tier\":\"pro\"}'", "ogc": "# QGIS / ArcGIS OGC WMS 1.3.0 Live Wave Energy Layer\nhttp://localhost:8080/v1/ogc/wms?SERVICE=WMS&REQUEST=GetCapabilities\n\n# OGC API - EDR CoverageJSON Point Query\ncurl -sSf \"http://localhost:8080/v1/ogc/edr/position?coords=POINT(-3.40%2058.97)\"\n\n# Operational SLA & Data Freshness Telemetry\ncurl -sSf http://localhost:8080/v1/sla"};
+          function showSdk(k) {
+            if (preEl) preEl.textContent = SDK_SNIPPETS[k] || SDK_SNIPPETS.py;
+            document.querySelectorAll('[data-sdk-tab]').forEach(b => b.classList.toggle('primary', b.dataset.sdkTab === k));
+          }
+          document.querySelectorAll('[data-sdk-tab]').forEach(b => b.onclick = () => showSdk(b.dataset.sdkTab));
+          showSdk('py');
+          const cBtn = document.getElementById('copySdkBtn');
+          if (cBtn) {
+            const orig = cBtn.textContent;
+            cBtn.onclick = () => {
+              if (navigator.clipboard && preEl) navigator.clipboard.writeText(preEl.textContent).catch(() => {});
+              cBtn.textContent = '✓ Copied';
+              setTimeout(() => { cBtn.textContent = orig; }, 1400);
+            };
+          }
+
+          const pSel = document.getElementById('roiPresetSel');
+          const rIn = document.getElementById('roiRateIn');
+          const fIn = document.getElementById('roiFleetIn');
+          const dIn = document.getElementById('roiDaysIn');
+          function updRoi() {
+            const rateK = Math.max(5, parseFloat(rIn?.value || '65'));
+            const fleet = Math.max(1, parseInt(fIn?.value || '2', 10));
+            const days = Math.max(0.5, parseFloat(dIn?.value || '3'));
+            const sav = rateK * 1000 * fleet * days;
+            const isEnt = fleet >= 5 || sav >= 1000000;
+            const annualPlan = isEnt ? 28800 : 5880;
+            const mult = sav / annualPlan;
+            const payDays = (annualPlan / Math.max(sav / 365.0, 1.0));
+            if (document.getElementById('roiSavingsOut')) document.getElementById('roiSavingsOut').textContent = '$' + Math.round(sav).toLocaleString() + ' / yr';
+            if (document.getElementById('roiTierOut')) document.getElementById('roiTierOut').textContent = isEnt ? 'Enterprise ($2,400/mo)' : 'Operations Pro ($490/mo)';
+            if (document.getElementById('roiMultOut')) document.getElementById('roiMultOut').textContent = mult.toFixed(1) + 'x ROI';
+            if (document.getElementById('roiPaybackOut')) document.getElementById('roiPaybackOut').textContent = (payDays < 1 ? '<1 day' : payDays.toFixed(1) + ' days');
+          }
+          if (pSel && rIn) pSel.onchange = () => { rIn.value = pSel.value; updRoi(); };
+          [rIn, fIn, dIn].forEach(el => { if (el) el.addEventListener('input', updRoi); });
+          updRoi();
+        })();
+      </script>
+    </section>
+    <!-- AUTO_COMMERCIAL_END -->
+
     <!-- AUTO_DOCS_START -->
     <section class="panel" id="docsSection" style="margin-top:22px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <h3 style="margin:0 0 4px">Why It Wins, User Manual, Quick Email Intro &amp; Elevator Pitch</h3>
-          <p class="sub" style="margin:0">Auto-synced 2026-12-01 10:44 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · -26.5% Live NWP / Up to -48% Coastal RMSE</p>
+          <p class="sub" style="margin:0">Auto-synced 2026-12-01 10:58 UTC via <code>scripts/build_manuals.py</code> · 229 Buoys (181 Live Sensors) · 53 AI Virtual Sites · 15,763 Atlas Sites · -26.5% Live NWP / Up to -48% Coastal RMSE</p>
         </div>
         <div class="actions" style="margin:0">
           <button class="btn" type="button" id="tabBtnWhy" data-doc-tab="why" style="padding:6px 11px;font-size:0.84rem">Why It Wins (Benchmarks)</button>

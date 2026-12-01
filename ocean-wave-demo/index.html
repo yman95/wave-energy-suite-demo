@@ -40,6 +40,7 @@
     <button class="vbtn" id="layersBtn" title="Toggle shipping lanes, Indigenous areas, MPAs, submarine cables &amp; AIS">⚖ Layers</button>
     <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for an AI-simulated Virtual Buoy 10-day forecast">Virtual Buoy</button>
     <button class="vbtn" id="skillBtn" title="Model verification &amp; benchmark skill scores">Skill</button>
+    <button class="vbtn" id="shareBtn" type="button" title="Copy direct shareable permalink preserving active site, mode, horizon, vessel &amp; route">🔗 Share</button>
     <a class="nav-link" href="../site-selection/site_atlas.html">Site Atlas ↗</a>
   </div>
 </header>
@@ -149,6 +150,13 @@
           <a class="exp-btn" href="/v1/ogc/wms?SERVICE=WMS&REQUEST=GetCapabilities" target="_blank" rel="noopener">OGC WMS 1.3 ↗</a>
         </div>
         <div class="note" id="sensorSyncMsg">Sync live external buoy/ADCP streams into the local SQLite bias-correction store.</div>
+      </div>
+      <div class="section" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <h3 style="margin:0">Developer Quick-Start (Python SDK &amp; CF-1.8 NetCDF)</h3>
+          <button class="exp-btn" id="apiSnippetCopyBtn" type="button">Copy Snippet</button>
+        </div>
+        <pre id="apiSnippetPre" style="margin:8px 0 0;padding:10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:0.78rem;overflow-x:auto;color:var(--text);line-height:1.45"></pre>
       </div>
     </div>
   </div>
