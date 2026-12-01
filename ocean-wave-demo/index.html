@@ -177,7 +177,7 @@
 </div>
 
 <div class="modal-ovl" id="opsModal" hidden role="dialog" aria-modal="true" aria-labelledby="opsTitle">
-  <div class="modal-card" style="width:min(68rem, 100%)">
+  <div class="modal-card" style="width:min(74rem, 98vw)">
     <button class="close" id="opsClose" aria-label="Close">×</button>
     <h2 id="opsTitle">Port-to-Site Transit Router &amp; Charter WoW Cost Simulator</h2>
     <div class="ops-tabs" role="tablist">
@@ -185,24 +185,30 @@
       <button class="rbtn" type="button" data-opstab="campaign">💰 Campaign &amp; Charter WoW Cost</button>
     </div>
     <div id="opsRoutePane">
-      <div class="window" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
-        <label>Staging Port<select id="rtPortSel"></select></label>
+      <div class="window ops-route-endpoints">
+        <label>Staging Port (Continent &amp; Coast)<select id="rtPortSel"></select></label>
         <label>Target Buoy / Virtual Site<select id="rtDestSel"></select></label>
+      </div>
+      <div class="window ops-route-params">
         <label>Vessel Class<select id="rtVesSel"></select></label>
         <label>Nominal Speed (kts)<input type="number" id="rtSpdIn" min="5" max="35" step="0.5" value="22"></label>
         <label>On-Site Work (h)<input type="number" id="rtWorkIn" min="1" max="72" step="1" value="6"></label>
       </div>
       <div class="exp-row">
-        <button class="legal-accept" id="rtRunBtn" type="button">Evaluate Transit &amp; Plot Map Route</button>
+        <button class="legal-accept" id="rtRunBtn" type="button">Evaluate Ocean Route &amp; Plot Map</button>
+        <button class="exp-btn" id="rtSaveBtn" type="button">★ Save Route</button>
         <button class="exp-btn" id="rtClrMapBtn" type="button">Clear Map Route</button>
         <button class="exp-btn" id="rtCsvBtn" type="button">Export Route CSV</button>
       </div>
+      <div id="rtSavedBar" class="saved-routes-bar" hidden></div>
       <div id="rtResultBody" style="margin-top:12px"></div>
     </div>
     <div id="opsCampaignPane" hidden>
-      <div class="window" style="grid-template-columns:repeat(auto-fit,minmax(155px,1fr))">
-        <label>Target Site<select id="cmpStnSel"></select></label>
+      <div class="window ops-route-endpoints">
+        <label>Target Site (Continent &amp; Coast)<select id="cmpStnSel"></select></label>
         <label>Vessel Class<select id="cmpVesSel"></select></label>
+      </div>
+      <div class="window" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-top:8px">
         <label>Work Day-Rate ($k/day)<input type="number" id="cmpRateIn" min="5" max="400" step="5" value="65"></label>
         <label>Standby Rate ($k/day)<input type="number" id="cmpStdIn" min="2" max="300" step="5" value="42"></label>
         <label>Stage 1 Transit (h / Hs max)<input type="number" id="cmpS1H" min="1" max="48" value="6"></label>

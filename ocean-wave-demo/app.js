@@ -232,14 +232,14 @@
           .bindPopup('<small><b>Submarine Telecom / Power Cable</b><br>Charted route (NOAA + TeleGeography). Enforce anchor &amp; mooring exclusion buffer.</small>');
   }));
   const aisUrl = DL.ais_tile_url || 'https://coast.noaa.gov/arcgis/rest/services/MarineCadastre/AISVesselTransitCounts2025/MapServer/tile/{z}/{y}/{x}';
-  const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.62 });
+  const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.80, className: 'ais-heat-tiles' });
 
   const DECISION_OVERLAYS = [
     { key: 'lanes', label: 'Shipping Lanes & IMO TSS', sw: '#f97316', layer: shipLaneLayer, cnt: (DL.shipping_lanes || []).length, note: 'NOAA ENC fairways + IMO chokepoint TSS' },
     { key: 'indig', label: 'Indigenous & Tribal Lands (US/CA Coast)', sw: '#a855f7', layer: indigLayer, cnt: (DL.indigenous && DL.indigenous.points || []).length, note: 'Coastal First Nations, Inuit & Tribal lands (<=60 km)' },
     { key: 'mpas', label: 'Marine Protected Areas (Global WDPA/US/CA)', sw: '#ef4444', layer: mpaLayer, cnt: (DL.mpas || []).length, note: 'Red: No-Take/IUCN Ia-II · Yellow: Other MPA' },
     { key: 'cables', label: 'Submarine Cables (Global)', sw: '#f59e0b', layer: cableLayer, cnt: (DL.cables || []).length, note: 'NOAA + TeleGeography telecom & power cables' },
-    { key: 'ais', label: 'AIS Vessel Traffic Heatmap (US Online)', sw: '#38bdf8', layer: aisLayer, cnt: null, note: 'MarineCadastre AIS 2025 raster tiles' },
+    { key: 'ais', label: 'AIS Vessel Traffic Heatmap (US Online)', sw: '#ff5e3a', layer: aisLayer, cnt: null, note: 'MarineCadastre AIS 2025 tiles (high-contrast amber/coral)' },
     { key: 'alerts', label: 'NWS & ECCC Hazard Polygons', sw: '#fb923c', layer: alertLayer, cnt: alerts.length, note: 'Active live marine/flood/tsunami polygons' },
   ];
   L.control.layers(
@@ -1313,7 +1313,7 @@
     [['wa', 'a'], ['wb', 'b'], ['wcw', 'cw'], ['weff', 'eff'], ['whs', 'hsLim'], ['wsurv', 'survHs'], ['wte', 'teLim'], ['wwind', 'wspdLim'], ['wmin', 'minH']].forEach(([id, k]) => { if ($(id)) $(id).onchange = (e) => { win[k] = +e.target.value; renderDetail(sid); }; });
     if ($('expCsvBtn')) $('expCsvBtn').onclick = () => exportStation(sid, 'csv');
     if ($('expGeoBtn')) $('expGeoBtn').onclick = () => exportStation(sid, 'geojson');
-    if ($('routeSiteBtn')) $('routeSiteBtn').onclick = () => openOpsForStation(sid, 'route');
+    if ($('routeSiteBtn')) $('routeSiteBtn').onclick = () => openOpsForStation(sid, 'route', true);
     if ($('openMwsBtn')) $('openMwsBtn').onclick = () => openMwsForStation(sid);
     if ($('printBriefBtn')) $('printBriefBtn').onclick = () => window.print();
     if ($('clrCalBtn')) $('clrCalBtn').onclick = () => { delete calScales[sid]; renderDetail(sid); };
@@ -1796,82 +1796,497 @@
   }
 
   const STAGING_PORTS = [
-    { id: 'us_humboldt', name: 'Humboldt Bay / Eureka, CA', lat: 40.768, lon: -124.222, bar_depth_m: 11.5 },
-    { id: 'us_newport', name: 'Newport Marine Ops, OR', lat: 44.623, lon: -124.065, bar_depth_m: 12.0 },
-    { id: 'us_astoria', name: 'Astoria / Columbia Bar, OR', lat: 46.210, lon: -123.950, bar_depth_m: 13.0 },
-    { id: 'us_sf', name: 'San Francisco Bar, CA', lat: 37.810, lon: -122.495, bar_depth_m: 15.0 },
-    { id: 'us_newbedford', name: 'New Bedford Wind Terminal, MA', lat: 41.610, lon: -70.910, bar_depth_m: 9.8 },
-    { id: 'ca_bamfield', name: 'Bamfield / Port Alberni, BC', lat: 48.832, lon: -125.140, bar_depth_m: 14.0 },
-    { id: 'ca_stjohns', name: "St. John's Offshore Base, NL", lat: 47.560, lon: -52.690, bar_depth_m: 14.5 },
-    { id: 'uk_kirkwall', name: 'Stromness / Orkney EMEC, UK', lat: 58.955, lon: -3.300, bar_depth_m: 14.0 },
-    { id: 'uk_aberdeen', name: 'Aberdeen South Harbour, UK', lat: 57.135, lon: -2.055, bar_depth_m: 10.5 },
-    { id: 'ie_galway', name: 'Killybegs / Belmullet, Ireland', lat: 54.220, lon: -10.010, bar_depth_m: 9.5 },
-    { id: 'dk_esbjerg', name: 'Esbjerg Offshore Port, Denmark', lat: 55.465, lon: 8.435, bar_depth_m: 10.5 },
-    { id: 'es_bilbao', name: 'Bilbao / Armintza BiMEP, Spain', lat: 43.445, lon: -2.910, bar_depth_m: 18.0 },
-    { id: 'pt_peniche', name: 'Peniche / Nazaré, Portugal', lat: 39.350, lon: -9.380, bar_depth_m: 9.5 },
-    { id: 'au_albany', name: 'Albany WA, Australia', lat: -35.035, lon: 117.895, bar_depth_m: 12.0 },
-    { id: 'au_portland', name: 'Portland VIC / King I., Australia', lat: -38.345, lon: 141.615, bar_depth_m: 13.0 },
-    { id: 'nz_newplymouth', name: 'Port Taranaki, New Zealand', lat: -39.055, lon: 174.035, bar_depth_m: 11.0 },
-    { id: 'jp_kamaishi', name: 'Kamaishi / Iwate, Japan', lat: 39.265, lon: 141.895, bar_depth_m: 15.0 },
-    { id: 'tw_kaohsiung', name: 'Taichung / Kaohsiung, Taiwan', lat: 22.605, lon: 120.265, bar_depth_m: 15.0 },
-    { id: 'cn_zhoushan', name: 'Zhoushan Marine Base, China', lat: 29.965, lon: 122.210, bar_depth_m: 14.0 },
-    { id: 'za_capetown', name: 'Table Bay / Cape Town, ZA', lat: -33.905, lon: 18.435, bar_depth_m: 14.0 },
-    { id: 'cl_valdivia', name: 'Corral / Valdivia, Chile', lat: -39.880, lon: -73.435, bar_depth_m: 10.0 },
-    { id: 'us_honolulu', name: 'Honolulu / Barber Pt, HI', lat: 21.300, lon: -158.120, bar_depth_m: 13.5 },
+    { id: 'us_humboldt', name: 'Humboldt Bay / Eureka, CA', lat: 40.768, lon: -124.222, bar_depth_m: 11.5, category: 'North America — West Coast & Alaska' },
+    { id: 'us_sf', name: 'San Francisco Bar, CA', lat: 37.810, lon: -122.495, bar_depth_m: 15.0, category: 'North America — West Coast & Alaska' },
+    { id: 'us_newport', name: 'Newport Marine Ops, OR', lat: 44.623, lon: -124.065, bar_depth_m: 12.0, category: 'North America — West Coast & Alaska' },
+    { id: 'us_astoria', name: 'Astoria / Columbia Bar, OR', lat: 46.210, lon: -123.950, bar_depth_m: 13.0, category: 'North America — West Coast & Alaska' },
+    { id: 'us_neah', name: 'Neah Bay / Strait Entry, WA', lat: 48.375, lon: -124.615, bar_depth_m: 14.0, category: 'North America — West Coast & Alaska' },
+    { id: 'ca_bamfield', name: 'Bamfield / Port Alberni, BC', lat: 48.832, lon: -125.140, bar_depth_m: 14.0, category: 'North America — West Coast & Alaska' },
+    { id: 'ca_porthardy', name: 'Port Hardy, BC', lat: 50.720, lon: -127.470, bar_depth_m: 13.0, category: 'North America — West Coast & Alaska' },
+    { id: 'us_newbedford', name: 'New Bedford Wind Terminal, MA', lat: 41.610, lon: -70.910, bar_depth_m: 9.8, category: 'North America — East Coast & Gulf' },
+    { id: 'us_norfolk', name: 'Norfolk / Portsmouth Ops, VA', lat: 36.935, lon: -76.330, bar_depth_m: 15.5, category: 'North America — East Coast & Gulf' },
+    { id: 'ca_halifax', name: 'Halifax Marine Base, NS', lat: 44.630, lon: -63.560, bar_depth_m: 18.0, category: 'North America — East Coast & Gulf' },
+    { id: 'ca_stjohns', name: "St. John's Offshore Base, NL", lat: 47.560, lon: -52.690, bar_depth_m: 14.5, category: 'North America — East Coast & Gulf' },
+    { id: 'us_honolulu', name: 'Honolulu / Barber Pt, HI', lat: 21.300, lon: -158.120, bar_depth_m: 13.5, category: 'North America — Hawaii & Pacific Islands' },
+    { id: 'uk_kirkwall', name: 'Stromness / Orkney EMEC, UK', lat: 58.955, lon: -3.300, bar_depth_m: 14.0, category: 'Europe — UK, Ireland & North Sea' },
+    { id: 'uk_aberdeen', name: 'Aberdeen South Harbour, UK', lat: 57.135, lon: -2.055, bar_depth_m: 10.5, category: 'Europe — UK, Ireland & North Sea' },
+    { id: 'uk_grimsby', name: 'Grimsby / Humber O&M, UK', lat: 53.585, lon: -0.050, bar_depth_m: 9.5, category: 'Europe — UK, Ireland & North Sea' },
+    { id: 'ie_galway', name: 'Killybegs / Belmullet, Ireland', lat: 54.220, lon: -10.010, bar_depth_m: 9.5, category: 'Europe — UK, Ireland & North Sea' },
+    { id: 'dk_esbjerg', name: 'Esbjerg Offshore Port, Denmark', lat: 55.465, lon: 8.435, bar_depth_m: 10.5, category: 'Europe — UK, Ireland & North Sea' },
+    { id: 'no_bergen', name: 'Bergen / Florø Base, Norway', lat: 60.400, lon: 5.290, bar_depth_m: 24.0, category: 'Europe — UK, Ireland & North Sea' },
+    { id: 'es_bilbao', name: 'Bilbao / Armintza BiMEP, Spain', lat: 43.445, lon: -2.910, bar_depth_m: 18.0, category: 'Europe — Atlantic & Iberia' },
+    { id: 'pt_peniche', name: 'Peniche / Figueira da Foz, PT', lat: 39.350, lon: -9.380, bar_depth_m: 9.5, category: 'Europe — Atlantic & Iberia' },
+    { id: 'au_albany', name: 'Albany / King George Sound, WA', lat: -35.035, lon: 117.895, bar_depth_m: 12.0, category: 'Oceania — Australia & New Zealand' },
+    { id: 'au_portland', name: 'Portland Offshore Base, VIC', lat: -38.345, lon: 141.615, bar_depth_m: 13.0, category: 'Oceania — Australia & New Zealand' },
+    { id: 'nz_newplymouth', name: 'Port Taranaki, New Zealand', lat: -39.055, lon: 174.035, bar_depth_m: 11.0, category: 'Oceania — Australia & New Zealand' },
+    { id: 'nz_bluff', name: 'Bluff / Foveaux Strait, NZ', lat: -46.595, lon: 168.345, bar_depth_m: 9.8, category: 'Oceania — Australia & New Zealand' },
+    { id: 'jp_kamaishi', name: 'Kamaishi / Iwate, Japan', lat: 39.265, lon: 141.895, bar_depth_m: 15.0, category: 'Asia — East Asia & West Pacific' },
+    { id: 'tw_kaohsiung', name: 'Taichung / Kaohsiung, Taiwan', lat: 22.605, lon: 120.265, bar_depth_m: 15.0, category: 'Asia — East Asia & West Pacific' },
+    { id: 'cn_zhoushan', name: 'Zhoushan Marine Base, China', lat: 29.965, lon: 122.210, bar_depth_m: 14.0, category: 'Asia — East Asia & West Pacific' },
+    { id: 'in_kochi', name: 'Kochi / Vizhinjam Terminal, IN', lat: 8.380, lon: 76.985, bar_depth_m: 14.0, category: 'Asia — South Asia & Indian Ocean' },
+    { id: 'za_capetown', name: 'Table Bay / Cape Town, ZA', lat: -33.905, lon: 18.435, bar_depth_m: 14.0, category: 'Africa — Atlantic & Indian Ocean' },
+    { id: 'cl_valdivia', name: 'Corral / Valdivia, Chile', lat: -39.880, lon: -73.435, bar_depth_m: 10.0, category: 'South America — Pacific & Atlantic' },
+    { id: 'br_itajai', name: 'Itajaí / Florianópolis, Brazil', lat: -26.910, lon: -48.645, bar_depth_m: 11.5, category: 'South America — Pacific & Atlantic' },
   ];
-  const routeLayer = L.layerGroup().addTo(map);
-  let lastRouteRes = null, lastCampRes = null;
 
-  function populateOpsSelects(prefSid) {
-    const stOpts = Object.entries(stations).map(([k, s]) => `<option value="${k}">${s.name} (${k})</option>`).join('');
-    ['rtDestSel', 'cmpStnSel', 'mwsStnSel'].forEach(id => {
-      if ($(id)) { $(id).innerHTML = stOpts; if (prefSid && stations[prefSid]) $(id).value = prefSid; }
-    });
-    const vesOpts = Object.entries(VESSELS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-    ['rtVesSel', 'cmpVesSel', 'mwsVesSel'].forEach(id => { if ($(id)) $(id).innerHTML = vesOpts; });
-    if ($('rtPortSel')) $('rtPortSel').innerHTML = STAGING_PORTS.map(p => `<option value="${p.id}">${p.name} (Bar ${p.bar_depth_m}m)</option>`).join('');
-    if (prefSid && getStation(prefSid) && $('rtPortSel')) {
-      const st = getStation(prefSid);
-      const near = STAGING_PORTS.reduce((a, b) => haversineKm(st.lat, st.lon, b.lat, b.lon) < haversineKm(st.lat, st.lon, a.lat, a.lon) ? b : a);
-      $('rtPortSel').value = near.id;
+  const CATEGORY_ORDER = [
+    'North America — West Coast & Alaska',
+    'North America — East Coast & Gulf',
+    'North America — Hawaii & Pacific Islands',
+    'Europe — UK, Ireland & North Sea',
+    'Europe — Atlantic & Iberia',
+    'Oceania — Australia & New Zealand',
+    'Asia — East Asia & West Pacific',
+    'Asia — South Asia & Indian Ocean',
+    'Africa — Atlantic & Indian Ocean',
+    'South America — Pacific & Atlantic',
+    'Global Offshore',
+  ];
+
+  function categorizeMarineLocation(s) {
+    if (!s) return 'Global Offshore';
+    if (s.category) return s.category;
+    const reg = String(s.region || ''), la = +s.lat || 0, lo = +s.lon || 0;
+    if (['Alaska', 'British Columbia', 'Pacific NW', 'N California', 'C California', 'S California'].includes(reg) || (reg === 'North America' && lo < -102)) {
+      return 'North America — West Coast & Alaska';
     }
+    if (['New England', 'Mid-Atlantic', 'Atlantic Canada', 'Gulf of Mexico'].includes(reg) || (reg === 'SE Atlantic' && lo < -45 && la >= 18) || (reg === 'North America' && lo >= -102)) {
+      return 'North America — East Coast & Gulf';
+    }
+    if (reg === 'Hawaii' || reg === 'Pacific Islands') return 'North America — Hawaii & Pacific Islands';
+    if (reg === 'NW Europe') return la < 48.5 ? 'Europe — Atlantic & Iberia' : 'Europe — UK, Ireland & North Sea';
+    if (reg === 'North Atlantic') return lo > -30 ? 'Europe — UK, Ireland & North Sea' : 'North America — East Coast & Gulf';
+    if (reg === 'Australia' || reg === 'New Zealand') return 'Oceania — Australia & New Zealand';
+    if (reg === 'Japan & West Pacific') return 'Asia — East Asia & West Pacific';
+    if (reg === 'India & Sri Lanka') return 'Asia — South Asia & Indian Ocean';
+    if (reg === 'South Africa & Indian Ocean') return 'Africa — Atlantic & Indian Ocean';
+    if (reg === 'Chile & South America') return 'South America — Pacific & Atlantic';
+    if (lo > -170 && lo < -102 && la > 18) return 'North America — West Coast & Alaska';
+    if (lo >= -102 && lo < -45 && la >= 18) return 'North America — East Coast & Gulf';
+    if (la < 15 && lo >= -95 && lo <= -30) return 'South America — Pacific & Atlantic';
+    if (la >= 34 && lo >= -25 && lo <= 35) return la < 48.5 ? 'Europe — Atlantic & Iberia' : 'Europe — UK, Ireland & North Sea';
+    if (la <= 36 && lo >= -20 && lo <= 55) return 'Africa — Atlantic & Indian Ocean';
+    if (lo > 55 && lo <= 105) return 'Asia — South Asia & Indian Ocean';
+    if (lo > 105 && la >= -5) return 'Asia — East Asia & West Pacific';
+    if (la < -5 && lo >= 105) return 'Oceania — Australia & New Zealand';
+    return 'Global Offshore';
+  }
+
+  function escHtml(txt) {
+    return String(txt || '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  }
+
+  function buildCategorizedOptions(entries) {
+    const groups = new Map();
+    CATEGORY_ORDER.forEach(c => groups.set(c, []));
+    entries.forEach(item => {
+      const cat = item.category || 'Global Offshore';
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push(item);
+    });
+    let html = '';
+    groups.forEach((list, cat) => {
+      if (!list.length) return;
+      list.sort((a, b) => a.label.localeCompare(b.label));
+      html += `<optgroup label="${escHtml(cat)} (${list.length})">${list.map(x => `<option value="${escHtml(x.value)}">${escHtml(x.label)}</option>`).join('')}</optgroup>`;
+    });
+    return html;
+  }
+
+  const ROUTE_STATE_KEY = 'wave_active_route_v1';
+  const SAVED_ROUTES_KEY = 'wave_saved_routes_v1';
+  let routeCfg = null;
+  let savedRoutes = [];
+  try { routeCfg = JSON.parse(localStorage.getItem(ROUTE_STATE_KEY) || 'null'); } catch (_) { routeCfg = null; }
+  try { savedRoutes = JSON.parse(localStorage.getItem(SAVED_ROUTES_KEY) || '[]') || []; } catch (_) { savedRoutes = []; }
+  if (!routeCfg || typeof routeCfg !== 'object') routeCfg = { portId: 'us_humboldt', destId: Object.keys(stations)[0] || '', vesselId: 'ctv_24m', speedKts: 22, workH: 6, activeTab: 'route', plotted: false };
+  const routeLayer = L.layerGroup().addTo(map);
+  let lastRouteRes = null, lastRouteKey = '', lastCampRes = null, routeReqSeq = 0;
+
+  function saveRouteCfg(patch) {
+    routeCfg = Object.assign({}, routeCfg, patch || {});
+    try { localStorage.setItem(ROUTE_STATE_KEY, JSON.stringify(routeCfg)); } catch (_) {}
+  }
+
+  function renderSavedRoutes() {
+    const bar = $('rtSavedBar');
+    if (!bar) return;
+    if (!savedRoutes.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    const curKey = `${$('rtPortSel')?.value || ''}|${$('rtDestSel')?.value || ''}|${$('rtVesSel')?.value || ''}`;
+    bar.innerHTML = `<span style="color:var(--muted);font-weight:600;margin-right:2px">Saved routes:</span>` + savedRoutes.map((sr, idx) => {
+      const k = `${sr.portId}|${sr.destId}|${sr.vesselId}`;
+      return `<span class="saved-rt-pill${k === curKey ? ' active' : ''}" data-sidx="${idx}" title="Load ${escHtml(sr.label)}">${escHtml(sr.label)}<button class="saved-rt-del" type="button" data-delidx="${idx}" aria-label="Remove saved route">×</button></span>`;
+    }).join('');
+    bar.querySelectorAll('.saved-rt-pill').forEach(el => {
+      el.onclick = (e) => {
+        if (e.target && e.target.dataset && e.target.dataset.delidx != null) return;
+        const sr = savedRoutes[+el.dataset.sidx];
+        if (!sr) return;
+        if ($('rtPortSel') && [...$('rtPortSel').options].some(o => o.value === sr.portId)) $('rtPortSel').value = sr.portId;
+        if ($('rtDestSel') && [...$('rtDestSel').options].some(o => o.value === sr.destId)) $('rtDestSel').value = sr.destId;
+        if ($('rtVesSel') && VESSELS[sr.vesselId]) $('rtVesSel').value = sr.vesselId;
+        if ($('rtSpdIn')) $('rtSpdIn').value = sr.speedKts || 22;
+        if ($('rtWorkIn')) $('rtWorkIn').value = sr.workH || 6;
+        saveRouteCfg({ portId: sr.portId, destId: sr.destId, vesselId: sr.vesselId, speedKts: sr.speedKts || 22, workH: sr.workH || 6, activeTab: 'route' });
+        runRoutePlanner();
+      };
+    });
+    bar.querySelectorAll('.saved-rt-del').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        savedRoutes.splice(+btn.dataset.delidx, 1);
+        try { localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(savedRoutes)); } catch (_) {}
+        renderSavedRoutes();
+      };
+    });
+  }
+
+  function populateOpsSelects(prefSid, forceSelect) {
+    const stationEntries = Object.entries(stations).map(([k, s]) => ({ value: k, label: `${s.name} (${k})`, category: categorizeMarineLocation(s) }));
+    const virtEntries = virtualPoints.map((vp, idx) => ({ value: 'v:' + idx, label: `${vp.name} [Virtual]`, category: categorizeMarineLocation(vp) }));
+    const destOptsHtml = buildCategorizedOptions(stationEntries.concat(virtEntries));
+    const stnOnlyHtml = buildCategorizedOptions(stationEntries);
+    const vesOpts = Object.entries(VESSELS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    const portOptsHtml = buildCategorizedOptions(STAGING_PORTS.map(p => ({ value: p.id, label: `${p.name} (Bar ${p.bar_depth_m}m)`, category: p.category })));
+
+    if ($('rtDestSel') && !$('rtDestSel').options.length) $('rtDestSel').innerHTML = destOptsHtml;
+    ['cmpStnSel', 'mwsStnSel'].forEach(id => {
+      if ($(id) && !$(id).options.length) $(id).innerHTML = stnOnlyHtml;
+    });
+    ['rtVesSel', 'cmpVesSel', 'mwsVesSel'].forEach(id => {
+      if ($(id) && !$(id).options.length) $(id).innerHTML = vesOpts;
+    });
+    if ($('rtPortSel') && !$('rtPortSel').options.length) $('rtPortSel').innerHTML = portOptsHtml;
+
+    if (forceSelect && prefSid && getStation(prefSid)) {
+      const st = getStation(prefSid);
+      if ($('rtDestSel')) $('rtDestSel').value = prefSid;
+      if ($('cmpStnSel') && stations[prefSid]) $('cmpStnSel').value = prefSid;
+      if ($('mwsStnSel') && stations[prefSid]) $('mwsStnSel').value = prefSid;
+      if ($('rtPortSel')) {
+        const near = STAGING_PORTS.reduce((a, b) => haversineKm(st.lat, st.lon, b.lat, b.lon) < haversineKm(st.lat, st.lon, a.lat, a.lon) ? b : a);
+        $('rtPortSel').value = near.id;
+        saveRouteCfg({ portId: near.id, destId: prefSid });
+      }
+    } else {
+      if ($('rtPortSel') && routeCfg.portId && STAGING_PORTS.some(p => p.id === routeCfg.portId)) $('rtPortSel').value = routeCfg.portId;
+      if ($('rtDestSel') && routeCfg.destId && getStation(routeCfg.destId)) $('rtDestSel').value = routeCfg.destId;
+      if ($('rtVesSel') && routeCfg.vesselId && VESSELS[routeCfg.vesselId]) $('rtVesSel').value = routeCfg.vesselId;
+      if ($('rtSpdIn') && routeCfg.speedKts) $('rtSpdIn').value = routeCfg.speedKts;
+      if ($('rtWorkIn') && routeCfg.workH) $('rtWorkIn').value = routeCfg.workH;
+      if (forceSelect && prefSid && $('mwsStnSel') && stations[prefSid]) $('mwsStnSel').value = prefSid;
+    }
+
     const syncRate = () => {
       const vp = VESSELS[$('cmpVesSel')?.value] || VESSELS.sov_w2w;
       if ($('cmpRateIn')) $('cmpRateIn').value = Math.round((vp.dayrate_usd || 65000) / 1000);
       if ($('cmpStdIn')) $('cmpStdIn').value = Math.round((vp.standby_rate_usd || 42000) / 1000);
     };
+    const persistRouteInputs = () => {
+      saveRouteCfg({
+        portId: $('rtPortSel')?.value || routeCfg.portId,
+        destId: $('rtDestSel')?.value || routeCfg.destId,
+        vesselId: $('rtVesSel')?.value || routeCfg.vesselId,
+        speedKts: +($('rtSpdIn')?.value || 22),
+        workH: +($('rtWorkIn')?.value || 6),
+      });
+      renderSavedRoutes();
+    };
     if ($('cmpVesSel')) $('cmpVesSel').onchange = syncRate;
-    if ($('rtVesSel')) $('rtVesSel').onchange = () => { const vp = VESSELS[$('rtVesSel').value]; if (vp && $('rtSpdIn')) $('rtSpdIn').value = vp.cruise_kts || 14; };
+    if ($('rtPortSel')) $('rtPortSel').onchange = persistRouteInputs;
+    if ($('rtDestSel')) $('rtDestSel').onchange = persistRouteInputs;
+    if ($('rtSpdIn')) $('rtSpdIn').onchange = persistRouteInputs;
+    if ($('rtWorkIn')) $('rtWorkIn').onchange = persistRouteInputs;
+    if ($('rtVesSel')) $('rtVesSel').onchange = () => {
+      const vp = VESSELS[$('rtVesSel').value];
+      if (vp && $('rtSpdIn')) $('rtSpdIn').value = vp.cruise_kts || 14;
+      persistRouteInputs();
+    };
     syncRate();
+    renderSavedRoutes();
+  }
+
+  // ---------- Ocean-Only Maritime A* + Chokepoint Graph Router ----------
+  const wrapLon = (lon) => ((((+lon + 180) % 360) + 360) % 360) - 180;
+  const shortestDlon = (lon1, lon2) => ((((+lon2 - +lon1 + 540) % 360) + 360) % 360) - 180;
+  const isCanalZoneJS = (lat, lon) => {
+    const lo = wrapLon(lon);
+    return (lat >= 8.2 && lat <= 9.7 && lo >= -80.3 && lo <= -79.2) || (lat >= 29.7 && lat <= 31.6 && lo >= 32.0 && lo <= 32.9);
+  };
+
+  function segmentCrossesLand(lat1, lon1, lat2, lon2) {
+    const dKm = haversineKm(lat1, lon1, lat2, lon2);
+    if (dKm <= 4) return false;
+    if (dKm > 6200) return true;
+    const dlon = shortestDlon(lon1, lon2);
+    const n = Math.min(260, Math.max(4, Math.ceil(dKm / 12)));
+    const buf = Math.min(0.24, 5.5 / Math.max(dKm, 0.1));
+    for (let i = 0; i <= n; i++) {
+      const t = buf + (1 - 2 * buf) * (i / n);
+      const la = lat1 + t * (lat2 - lat1);
+      const lo = wrapLon(lon1 + t * dlon);
+      if (isOnLand(la, lo) && !isCanalZoneJS(la, lo)) return true;
+    }
+    return false;
+  }
+
+  function smoothOceanPathJS(pts) {
+    if (pts.length <= 2) return pts;
+    const out = [pts[0]];
+    let i = 0;
+    while (i < pts.length - 1) {
+      let best = i + 1;
+      for (let j = pts.length - 1; j > i + 1; j--) {
+        if (!segmentCrossesLand(pts[i][0], pts[i][1], pts[j][0], pts[j][1])) { best = j; break; }
+      }
+      out.push(pts[best]);
+      i = best;
+    }
+    return out;
+  }
+
+  function localCoastalAStar(lat1, lon1, lat2, lon2) {
+    if (Math.abs(lon2 - lon1) > 175) return null;
+    for (const pad of [4.0, 8.5]) {
+      const minLat = Math.max(-68, Math.min(lat1, lat2) - pad);
+      const maxLat = Math.min(78, Math.max(lat1, lat2) + pad);
+      const minLon = Math.max(-179.5, Math.min(lon1, lon2) - pad);
+      const maxLon = Math.min(179.5, Math.max(lon1, lon2) + pad);
+      const rows = 42, cols = 42;
+      const dLat = (maxLat - minLat) / (rows - 1), dLon = (maxLon - minLon) / (cols - 1);
+      const latOf = (r) => minLat + r * dLat, lonOf = (c) => minLon + c * dLon;
+      const land = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => isOnLand(latOf(r), lonOf(c))));
+      const near = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => {
+        if (land[r][c]) return false;
+        return (r > 0 && land[r - 1][c]) || (r < rows - 1 && land[r + 1][c]) || (c > 0 && land[r][c - 1]) || (c < cols - 1 && land[r][c + 1]);
+      }));
+      const snap = (r, c) => {
+        r = Math.max(0, Math.min(rows - 1, Math.round(r)));
+        c = Math.max(0, Math.min(cols - 1, Math.round(c)));
+        if (!land[r][c]) return [r, c];
+        for (let rad = 1; rad <= 8; rad++) {
+          let best = null, bd2 = 1e9;
+          for (let dr = -rad; dr <= rad; dr++) for (let dc = -rad; dc <= rad; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < rows && cc >= 0 && cc < cols && !land[rr][cc]) {
+              const d2 = dr * dr + dc * dc; if (d2 < bd2) { bd2 = d2; best = [rr, cc]; }
+            }
+          }
+          if (best) return best;
+        }
+        return null;
+      };
+      const s = snap((lat1 - minLat) / dLat, (lon1 - minLon) / dLon);
+      const g = snap((lat2 - minLat) / dLat, (lon2 - minLon) / dLon);
+      if (!s || !g) continue;
+      const gKey = g[0] * cols + g[1], sKey = s[0] * cols + s[1];
+      const gLa = latOf(g[0]), gLo = lonOf(g[1]);
+      const gScore = new Float64Array(rows * cols).fill(1e18);
+      const fScore = new Float64Array(rows * cols).fill(1e18);
+      const closed = new Uint8Array(rows * cols);
+      const parent = new Int32Array(rows * cols).fill(-1);
+      gScore[sKey] = 0; fScore[sKey] = haversineKm(latOf(s[0]), lonOf(s[1]), gLa, gLo);
+      const open = [sKey];
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+      let iter = 0;
+      while (open.length && iter++ < 4000) {
+        let bi = 0;
+        for (let i = 1; i < open.length; i++) if (fScore[open[i]] < fScore[open[bi]]) bi = i;
+        const cur = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+        if (cur === gKey) {
+          const cells = []; let k = cur;
+          while (k !== -1) { cells.push([Math.floor(k / cols), k % cols]); k = parent[k]; }
+          cells.reverse();
+          const raw = [[lat1, lon1]].concat(cells.slice(1, -1).map(([r, c]) => [+latOf(r).toFixed(4), +lonOf(c).toFixed(4)])).concat([[lat2, lon2]]);
+          return smoothOceanPathJS(raw);
+        }
+        closed[cur] = 1;
+        const cr = Math.floor(cur / cols), cc = cur % cols;
+        const cLa = latOf(cr), cLo = lonOf(cc);
+        for (const [dr, dc] of dirs) {
+          const nr = cr + dr, nc = cc + dc;
+          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || land[nr][nc]) continue;
+          if (dr && dc && land[cr + dr][cc] && land[cr][cc + dc]) continue;
+          const nk = nr * cols + nc;
+          if (closed[nk]) continue;
+          let step = haversineKm(cLa, cLo, latOf(nr), lonOf(nc));
+          if (near[nr][nc] && nk !== gKey) step *= 1.25;
+          const ng = gScore[cur] + step;
+          if (ng < gScore[nk]) {
+            parent[nk] = cur; gScore[nk] = ng;
+            fScore[nk] = ng + haversineKm(latOf(nr), lonOf(nc), gLa, gLo);
+            if (!open.includes(nk)) open.push(nk);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  const SEA_NODES = {
+    panama_pac: [8.5, -79.6], panama_atl: [9.6, -79.8], panama_w: [6.8, -82.6], tehuantepec: [14.0, -96.5],
+    cabo_sl: [22.4, -110.2], pt_concep: [34.2, -121.0], cape_mendo: [40.4, -124.9], juan_fuca: [48.4, -125.6],
+    q_charlotte: [52.5, -133.2], kodiak: [56.2, -152.0], aleutian: [53.0, -168.0], honolulu_off: [20.6, -158.0],
+    midway: [28.0, -177.5], tokyo_off: [34.8, 141.4], tsugaru: [41.5, 141.0], taiwan_e: [23.6, 122.2],
+    luzon: [20.0, 121.2], singapore: [1.3, 104.5], malacca: [5.8, 97.5], sunda: [-6.8, 104.5],
+    darwin: [-10.5, 130.0], coral_sea: [-16.0, 153.0], tasman_w: [-38.0, 151.2], bass_e: [-39.4, 149.2],
+    bass_w: [-39.1, 142.3], leeuwin: [-35.4, 114.4], cook_str: [-41.5, 174.5], foveaux: [-46.8, 168.5],
+    yucatan: [21.8, -86.2], florida: [24.5, -80.8], hatteras: [35.2, -74.6], cape_cod: [41.2, -69.5],
+    halifax: [44.0, -63.0], newfoundland: [46.5, -51.5], ireland_nw: [55.5, -10.5], lands_end: [49.9, -6.2],
+    dover: [51.0, 1.4], pentland: [58.7, -3.2], bergen_off: [60.6, 4.2], ushant: [48.5, -5.8],
+    finisterre: [43.2, -9.8], gibraltar: [35.9, -5.6], suez_n: [31.5, 32.3], suez_s: [29.4, 32.6],
+    aden: [12.4, 43.6], socotra: [12.5, 54.5], sri_lanka: [5.2, 80.5], durban: [-30.6, 31.8],
+    agulhas: [-35.6, 20.0], good_hope: [-34.6, 17.8], brazil_e: [-8.5, -34.0], rio_off: [-23.8, -42.4],
+    rio_plata: [-35.6, -53.8], cape_horn: [-56.6, -67.5], valdivia_off: [-40.0, -74.6], lima_off: [-12.5, -78.2],
+  };
+  const SEA_EDGES = [
+    ['panama_pac', 'panama_atl'], ['panama_pac', 'panama_w'], ['panama_w', 'tehuantepec'], ['tehuantepec', 'cabo_sl'],
+    ['cabo_sl', 'pt_concep'], ['cabo_sl', 'honolulu_off'], ['pt_concep', 'cape_mendo'], ['pt_concep', 'honolulu_off'],
+    ['cape_mendo', 'juan_fuca'], ['juan_fuca', 'q_charlotte'], ['juan_fuca', 'honolulu_off'], ['q_charlotte', 'kodiak'],
+    ['kodiak', 'aleutian'], ['aleutian', 'tokyo_off'], ['aleutian', 'midway'], ['honolulu_off', 'midway'],
+    ['honolulu_off', 'cook_str'], ['honolulu_off', 'coral_sea'], ['midway', 'tokyo_off'], ['tokyo_off', 'tsugaru'],
+    ['tokyo_off', 'taiwan_e'], ['taiwan_e', 'luzon'], ['luzon', 'singapore'], ['singapore', 'malacca'],
+    ['singapore', 'sunda'], ['singapore', 'darwin'], ['darwin', 'coral_sea'], ['coral_sea', 'tasman_w'],
+    ['tasman_w', 'cook_str'], ['tasman_w', 'bass_e'], ['bass_e', 'bass_w'], ['bass_w', 'leeuwin'],
+    ['cook_str', 'foveaux'], ['foveaux', 'bass_e'], ['foveaux', 'cape_horn'], ['sunda', 'leeuwin'],
+    ['sunda', 'sri_lanka'], ['leeuwin', 'sri_lanka'], ['leeuwin', 'durban'], ['leeuwin', 'agulhas'],
+    ['malacca', 'sri_lanka'], ['sri_lanka', 'socotra'], ['sri_lanka', 'durban'], ['socotra', 'aden'],
+    ['socotra', 'durban'], ['aden', 'suez_s'], ['suez_s', 'suez_n'], ['suez_n', 'gibraltar'],
+    ['gibraltar', 'finisterre'], ['finisterre', 'ushant'], ['ushant', 'lands_end'], ['ushant', 'ireland_nw'],
+    ['lands_end', 'dover'], ['lands_end', 'ireland_nw'], ['dover', 'pentland'], ['dover', 'bergen_off'],
+    ['pentland', 'bergen_off'], ['pentland', 'ireland_nw'], ['ireland_nw', 'newfoundland'], ['finisterre', 'newfoundland'],
+    ['finisterre', 'brazil_e'], ['gibraltar', 'brazil_e'], ['gibraltar', 'good_hope'], ['good_hope', 'agulhas'],
+    ['agulhas', 'durban'], ['good_hope', 'brazil_e'], ['good_hope', 'rio_plata'], ['panama_atl', 'yucatan'],
+    ['panama_atl', 'florida'], ['panama_atl', 'brazil_e'], ['yucatan', 'florida'], ['florida', 'hatteras'],
+    ['hatteras', 'cape_cod'], ['cape_cod', 'halifax'], ['halifax', 'newfoundland'], ['newfoundland', 'pentland'],
+    ['brazil_e', 'rio_off'], ['rio_off', 'rio_plata'], ['rio_plata', 'cape_horn'], ['cape_horn', 'valdivia_off'],
+    ['valdivia_off', 'lima_off'], ['lima_off', 'panama_w'], ['lima_off', 'tehuantepec'],
+  ];
+
+  function globalGraphRouteJS(lat1, lon1, lat2, lon2) {
+    const adj = {};
+    Object.keys(SEA_NODES).forEach(k => { adj[k] = []; });
+    SEA_EDGES.forEach(([a, b]) => {
+      const pa = SEA_NODES[a], pb = SEA_NODES[b];
+      if (!pa || !pb) return;
+      const d = haversineKm(pa[0], pa[1], pb[0], pb[1]);
+      adj[a].push([b, d]); adj[b].push([a, d]);
+    });
+    const connectEndpoint = (tag, la, lo, reverse) => {
+      adj[tag] = adj[tag] || [];
+      const ranked = Object.entries(SEA_NODES)
+        .map(([k, p]) => [k, p, haversineKm(la, lo, p[0], p[1])])
+        .sort((x, y) => x[2] - y[2]).slice(0, 10);
+      let connected = 0;
+      ranked.forEach(([k, p, d]) => {
+        if (!segmentCrossesLand(la, lo, p[0], p[1])) {
+          if (reverse) adj[k].push([tag, d]); else adj[tag].push([k, d]);
+          connected++;
+        }
+      });
+      if (!connected) {
+        const [k, p, d] = ranked[0];
+        if (reverse) adj[k].push([tag, d]); else adj[tag].push([k, d]);
+      }
+    };
+    connectEndpoint('__start', lat1, lon1, false);
+    connectEndpoint('__end', lat2, lon2, true);
+    const dist = { __start: 0 }, prev = {}, seen = new Set();
+    const q = ['__start'];
+    while (q.length) {
+      let bi = 0;
+      for (let i = 1; i < q.length; i++) if ((dist[q[i]] ?? 1e18) < (dist[q[bi]] ?? 1e18)) bi = i;
+      const u = q[bi]; q[bi] = q[q.length - 1]; q.pop();
+      if (seen.has(u)) continue;
+      seen.add(u);
+      if (u === '__end') break;
+      for (const [v, w] of (adj[u] || [])) {
+        const nd = (dist[u] ?? 1e18) + w;
+        if (nd < (dist[v] ?? 1e18)) { dist[v] = nd; prev[v] = u; q.push(v); }
+      }
+    }
+    if (!prev.__end && !seen.has('__end')) return [[lat1, lon1], [lat2, lon2]];
+    const keys = []; let c = '__end';
+    while (c) { keys.push(c); c = prev[c]; }
+    keys.reverse();
+    const pts = keys.map(k => k === '__start' ? [lat1, lon1] : k === '__end' ? [lat2, lon2] : SEA_NODES[k]);
+    // Local coastal bridge from origin/dest into first/last sea graph hubs if immediate line grazed land
+    const out = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if ((i === 0 || i === pts.length - 2) && segmentCrossesLand(a[0], a[1], b[0], b[1])) {
+        const loc = localCoastalAStar(a[0], a[1], b[0], b[1]);
+        if (loc && loc.length > 2) { out.push(...loc.slice(1)); continue; }
+      }
+      out.push(b);
+    }
+    return smoothOceanPathJS(out);
+  }
+
+  function findOceanRouteJS(lat1, lon1, lat2, lon2) {
+    const la1 = +lat1, lo1 = wrapLon(lon1), la2 = +lat2, lo2 = wrapLon(lon2);
+    const straight = haversineKm(la1, lo1, la2, lo2);
+    if (straight <= 1250 && !segmentCrossesLand(la1, lo1, la2, lo2)) return [[la1, lo1], [la2, lo2]];
+    if (straight <= 1550) {
+      const loc = localCoastalAStar(la1, lo1, la2, lo2);
+      if (loc && loc.length >= 2) return loc;
+    }
+    return globalGraphRouteJS(la1, lo1, la2, lo2);
   }
 
   function evalTransitRouteJS(portObj, destSt, vesselId, speedKts, workH) {
     const vp = VESSELS[vesselId] || VESSELS.ctv_24m;
     const nomKts = Math.max(4, speedKts || vp.cruise_kts || 14);
     const fuelLph = vp.fuel_lph || 500;
-    const distKm = haversineKm(portObj.lat, portObj.lon, destSt.lat, destSt.lon);
-    const nLegs = Math.max(2, Math.min(10, Math.ceil(distKm / 25)));
-    const pts = Array.from({ length: nLegs + 1 }, (_, i) => [portObj.lat + (destSt.lat - portObj.lat) * (i / nLegs), portObj.lon + (destSt.lon - portObj.lon) * (i / nLegs)]);
-    const brg = ((Math.atan2((destSt.lon - portObj.lon) * Math.cos(portObj.lat * Math.PI / 180), destSt.lat - portObj.lat) * 180 / Math.PI) + 360) % 360;
-    const legSts = Array.from({ length: nLegs }, (_, i) => blendStations(0.5 * (pts[i][0] + pts[i + 1][0]), 0.5 * (pts[i][1] + pts[i + 1][1])));
+    const straightKm = haversineKm(portObj.lat, portObj.lon, destSt.lat, destSt.lon);
+    const routed = findOceanRouteJS(portObj.lat, portObj.lon, destSt.lat, destSt.lon);
+    const chordKms = [];
+    for (let i = 0; i < routed.length - 1; i++) chordKms.push(haversineKm(routed[i][0], routed[i][1], routed[i + 1][0], routed[i + 1][1]));
+    const voyageEstKm = Math.max(chordKms.reduce((a, b) => a + b, 0), 1);
+    const targetStepKm = Math.max(24, voyageEstKm / 20);
+
+    const pts = [routed[0]];
+    for (let i = 0; i < routed.length - 1; i++) {
+      const u = routed[i], v = routed[i + 1], segKm = chordKms[i];
+      const nSub = Math.max(1, Math.min(10, Math.ceil(segKm / targetStepKm)));
+      const dlon = shortestDlon(u[1], v[1]);
+      for (let k = 1; k <= nSub; k++) {
+        const f = k / nSub;
+        pts.push([+(u[0] + f * (v[0] - u[0])).toFixed(4), +wrapLon(u[1] + f * dlon).toFixed(4)]);
+      }
+    }
+
+    const legMeta = [];
+    let distKm = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p1 = pts[i], p2 = pts[i + 1];
+      const dKm = haversineKm(p1[0], p1[1], p2[0], p2[1]);
+      distKm += dKm;
+      const dlon = shortestDlon(p1[1], p2[1]);
+      const midLa = 0.5 * (p1[0] + p2[0]), midLo = wrapLon(p1[1] + 0.5 * dlon);
+      const brg = ((Math.atan2(dlon * Math.cos(midLa * Math.PI / 180), p2[0] - p1[0]) * 180 / Math.PI) + 360) % 360;
+      legMeta.push({ from: p1, to: p2, km: dKm, brg, st: blendStations(midLa, midLo) });
+    }
+
     const evalDep = (depH) => {
       let t = depH, safe = true, totFuel = 0, maxHs = 0;
-      const barS = legSts[0], bh = Math.min(N - 1, Math.max(0, Math.round(t) - 1));
+      const barS = legMeta[0].st, bh = Math.min(N - 1, Math.max(0, Math.round(t) - 1));
       const barHs = barS.hs[2][bh] ?? 1.5, barLim = 0.5 * (portObj.bar_depth_m || 12);
       const barOk = barHs <= barLim;
       if (!barOk) safe = false;
-      const legs = legSts.map((ls, k) => {
-        const hiL = Math.min(N - 1, Math.max(0, Math.round(t) - 1));
+      const legs = legMeta.map((lm, k) => {
+        const ls = lm.st, hiL = Math.min(N - 1, Math.max(0, Math.round(t) - 1));
         const hs50 = ls.hs[1][hiL] ?? 1.5, hs90 = ls.hs[2][hiL] ?? 2.0, te = ls.te[hiL] ?? 8.5, wd = ls.dir?.[hiL] ?? 270;
-        const head = Math.max(0, Math.cos((wd - brg) * Math.PI / 180));
+        const head = Math.max(0, Math.cos((wd - lm.brg) * Math.PI / 180));
         const loss = Math.min(35, Math.max(0, 2.8 * hs50 + 3.5 * head * Math.max(hs50 - 0.8, 0)));
         const effKts = nomKts * (1 - loss / 100);
-        const legKm = distKm / nLegs, dt = legKm / Math.max(effKts * 1.852, 2);
+        const dt = lm.km / Math.max(effKts * 1.852, 2);
         const fuel = dt * fuelLph * (1 + 0.06 * Math.max(hs50 - 1, 0));
         const lok = hs90 <= vesselHsLim(vp, te);
         if (!lok) safe = false;
         maxHs = Math.max(maxHs, hs90); totFuel += fuel * 2;
-        const out = { leg_idx: k, from: pts[k], to: pts[k + 1], distance_km: +legKm.toFixed(1), arr_h: +t.toFixed(1), hs_p50_m: +hs50.toFixed(2), hs_p90_m: +hs90.toFixed(2), te_s: +te.toFixed(1), eff_speed_kts: +effKts.toFixed(1), speed_loss_pct: +loss.toFixed(1), fuel_liters: Math.round(fuel), safe: lok };
+        const out = { leg_idx: k, from: lm.from, to: lm.to, distance_km: +lm.km.toFixed(1), bearing_deg: +lm.brg.toFixed(1), arr_h: +t.toFixed(1), hs_p50_m: +hs50.toFixed(2), hs_p90_m: +hs90.toFixed(2), te_s: +te.toFixed(1), eff_speed_kts: +effKts.toFixed(1), speed_loss_pct: +loss.toFixed(1), fuel_liters: Math.round(fuel), safe: lok };
         t += dt; return out;
       });
       for (let k = 0; k < Math.ceil(workH); k++) {
@@ -1883,46 +2298,97 @@
     const evals = Array.from({ length: 72 }, (_, k) => evalDep(k + 1));
     const safeDeps = evals.filter(e => e.safe).map(e => e.dep_h);
     const best = evals.find(e => e.safe) || evals.reduce((a, b) => b.max_hs_p90_m < a.max_hs_p90_m ? b : a);
-    return { origin: portObj, destination: { name: destSt.name, lat: destSt.lat, lon: destSt.lon }, vessel: vesselId, vessel_label: vp.label, distance_one_way_km: +distKm.toFixed(1), distance_nm: +(distKm / 1.852).toFixed(1), best_departure_h: best.dep_h, safe_departure_hours: safeDeps, status: safeDeps.length ? 'GO' : 'HOLD', departure_timeline: evals, profile_at_best_dep: best };
+    return {
+      origin: portObj,
+      destination: { name: destSt.name, lat: destSt.lat, lon: destSt.lon },
+      vessel: vesselId,
+      vessel_label: vp.label,
+      routing_mode: 'ocean_astar',
+      detour_ratio: +(distKm / Math.max(straightKm, 0.1)).toFixed(2),
+      distance_one_way_km: +distKm.toFixed(1),
+      distance_nm: +(distKm / 1.852).toFixed(1),
+      best_departure_h: best.dep_h,
+      safe_departure_hours: safeDeps,
+      status: safeDeps.length ? 'GO' : 'HOLD',
+      departure_timeline: evals,
+      profile_at_best_dep: best,
+    };
+  }
+
+  function addAntimeridianSafeSegment(p1, p2, opts, popupHtml) {
+    const lon1 = p1[1], lon2 = p2[1];
+    if (Math.abs(lon2 - lon1) <= 180) {
+      L.polyline([p1, p2], opts).bindPopup(popupHtml).addTo(routeLayer);
+      return;
+    }
+    const dlon = shortestDlon(lon1, lon2);
+    const edge1 = dlon < 0 ? -180 : 180;
+    const edge2 = -edge1;
+    const frac = Math.abs(edge1 - lon1) / Math.max(Math.abs(dlon), 1e-6);
+    const midLat = p1[0] + frac * (p2[0] - p1[0]);
+    L.polyline([p1, [midLat, edge1]], opts).bindPopup(popupHtml).addTo(routeLayer);
+    L.polyline([[midLat, edge2], p2], opts).bindPopup(popupHtml).addTo(routeLayer);
   }
 
   function renderRouteResult(res) {
     lastRouteRes = res;
+    lastRouteKey = `${res.origin?.id || ''}|${$('rtDestSel')?.value || ''}|${res.vessel || ''}|${$('rtSpdIn')?.value || ''}|${$('rtWorkIn')?.value || ''}`;
+    saveRouteCfg({
+      portId: res.origin?.id || routeCfg.portId,
+      destId: $('rtDestSel')?.value || routeCfg.destId,
+      vesselId: res.vessel || routeCfg.vesselId,
+      speedKts: +($('rtSpdIn')?.value || routeCfg.speedKts || 22),
+      workH: +($('rtWorkIn')?.value || routeCfg.workH || 6),
+      plotted: true,
+    });
     routeLayer.clearLayers();
     const prof = res.profile_at_best_dep || {};
     L.circleMarker([res.origin.lat, res.origin.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.95 }).bindPopup(`<b>Staging Port:</b> ${res.origin.name}`).addTo(routeLayer);
+    if (res.destination) {
+      L.circleMarker([res.destination.lat, res.destination.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#34d399', fillOpacity: 0.95 }).bindPopup(`<b>Target Site:</b> ${res.destination.name}`).addTo(routeLayer);
+    }
     (prof.legs || []).forEach(lg => {
       const col = lg.safe ? '#34d399' : (lg.hs_p90_m <= 2.8 ? '#f59e0b' : '#ef4444');
-      L.polyline([lg.from, lg.to], { color: col, weight: 4, opacity: 0.9 }).bindPopup(`Leg ${lg.leg_idx + 1}: Hs P90 ${lg.hs_p90_m}m · ${lg.eff_speed_kts} kts`).addTo(routeLayer);
+      addAntimeridianSafeSegment(lg.from, lg.to, { color: col, weight: 4, opacity: 0.92 }, `Leg ${lg.leg_idx + 1}: Hs P90 ${lg.hs_p90_m}m · ${lg.eff_speed_kts} kts`);
     });
     const strip = (res.departure_timeline || []).map(d => `<i style="flex:1;background:${d.safe ? '#34d399' : '#ef4444'}" title="Dep T+${d.dep_h}h: ${d.safe ? 'SAFE' : 'HOLD'} (Max Hs ${d.max_hs_p90_m}m)"></i>`).join('');
     const bc = prof.bar_check || {};
+    const detourPct = Math.max(0, Math.round(((res.detour_ratio || 1) - 1) * 100));
     $('rtResultBody').innerHTML = `
       <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
         <div class="stat"><div class="k">Corridor Status</div><div class="v" style="color:${res.status === 'GO' ? '#34d399' : '#f59e0b'}">${res.status}</div><div class="k">Best Dep T+${res.best_departure_h}h (${(res.safe_departure_hours || []).length} safe)</div></div>
-        <div class="stat"><div class="k">Transit Distance</div><div class="v">${res.distance_one_way_km} <small>km (${res.distance_nm} nm)</small></div><div class="k">Round-trip ${prof.total_roundtrip_h} h</div></div>
+        <div class="stat"><div class="k">Ocean Transit Distance</div><div class="v">${res.distance_one_way_km} <small>km (${res.distance_nm} nm)</small></div><div class="k">Ocean-only A* (+${detourPct}% coastal detour) · RT ${prof.total_roundtrip_h} h</div></div>
         <div class="stat"><div class="k">Harbor Bar Check</div><div class="v" style="color:${bc.safe ? '#34d399' : '#ef4444'}">${bc.hs_p90_m} <small>/ ${bc.breaking_safe_lim_m}m</small></div><div class="k">Bar depth ${bc.bar_depth_m}m</div></div>
         <div class="stat"><div class="k">Round-Trip Fuel</div><div class="v">${(prof.total_fuel_liters || 0).toLocaleString()} <small>L</small></div><div class="k">Max route P90 Hs ${prof.max_hs_p90_m}m</div></div>
       </div>
       <div class="go-strip" style="margin-top:10px" title="Safe departure hours across 72h">${strip}</div>
       <table class="modal-tbl" style="margin-top:8px"><thead><tr><th>Leg</th><th>Arrive</th><th>P90 Hs (Te)</th><th>Eff. Speed</th><th>Fuel (L)</th><th>Status</th></tr></thead><tbody>${(prof.legs || []).map(l => `<tr><td>Leg ${l.leg_idx + 1} (${l.distance_km}km)</td><td>T+${l.arr_h}h</td><td>${l.hs_p90_m}m (${l.te_s}s)</td><td>${l.eff_speed_kts} kts (−${l.speed_loss_pct}%)</td><td>${l.fuel_liters}</td><td style="color:${l.safe ? '#34d399' : '#ef4444'}">${l.safe ? 'SAFE' : 'LIMIT'}</td></tr>`).join('')}</tbody></table>`;
+    renderSavedRoutes();
   }
 
   async function runRoutePlanner() {
-    const pid = $('rtPortSel')?.value || 'us_humboldt';
+    const seq = ++routeReqSeq;
+    const pid = $('rtPortSel')?.value || routeCfg.portId || 'us_humboldt';
     const port = STAGING_PORTS.find(p => p.id === pid) || STAGING_PORTS[0];
-    const sid = $('rtDestSel')?.value || Object.keys(stations)[0];
+    const sid = $('rtDestSel')?.value || routeCfg.destId || Object.keys(stations)[0];
     const destSt = getStation(sid);
-    const vid = $('rtVesSel')?.value || 'ctv_24m';
-    const spd = +($('rtSpdIn')?.value || 22);
-    const workH = +($('rtWorkIn')?.value || 6);
+    if (!destSt) return;
+    const vid = $('rtVesSel')?.value || routeCfg.vesselId || 'ctv_24m';
+    const spd = +($('rtSpdIn')?.value || routeCfg.speedKts || 22);
+    const workH = +($('rtWorkIn')?.value || routeCfg.workH || 6);
+    if ($('rtResultBody') && !$('rtResultBody').innerHTML) $('rtResultBody').innerHTML = '<p class="note">Calculating ocean-only A* route &amp; 6-DOF corridor envelope…</p>';
     if (apiCfg.live && apiCfg.url) {
       try {
         const hdrs = Object.assign({ 'Content-Type': 'application/json' }, apiCfg.key ? { 'X-API-Key': apiCfg.key } : {});
-        const r = await fetch(`${apiCfg.url}/v1/route-window`, { method: 'POST', headers: hdrs, body: JSON.stringify({ origin: port, station: sid, vessel: vid, speed_kts: spd, on_site_hours: workH }) });
+        const payload = sid.startsWith('v:')
+          ? { origin: port, destination: { name: destSt.name, lat: destSt.lat, lon: destSt.lon }, vessel: vid, speed_kts: spd, on_site_hours: workH }
+          : { origin: port, station: sid, vessel: vid, speed_kts: spd, on_site_hours: workH };
+        const r = await fetch(`${apiCfg.url}/v1/route-window`, { method: 'POST', headers: hdrs, body: JSON.stringify(payload) });
+        if (seq !== routeReqSeq) return;
         if (r.ok) { renderRouteResult(await r.json()); return; }
-      } catch (_) {}
+      } catch (_) { if (seq !== routeReqSeq) return; }
     }
+    if (seq !== routeReqSeq) return;
     renderRouteResult(evalTransitRouteJS(port, destSt, vid, spd, workH));
   }
 
@@ -2025,25 +2491,54 @@
     renderCampaignResult(simulateCampaignJS(getStation(sid), vid, wRate, sRate, s1h, s2h, s2lim, s3h));
   }
 
-  function openOpsForStation(sid, tabName) {
-    populateOpsSelects(sid);
-    document.querySelectorAll('[data-opstab]').forEach(b => b.classList.toggle('active', b.dataset.opstab === tabName));
-    if ($('opsRoutePane')) $('opsRoutePane').hidden = tabName !== 'route';
-    if ($('opsCampaignPane')) $('opsCampaignPane').hidden = tabName !== 'campaign';
+  function openOpsForStation(sid, tabName, forceSelect) {
+    const activeT = tabName || routeCfg.activeTab || 'route';
+    populateOpsSelects(sid, !!forceSelect);
+    saveRouteCfg({ activeTab: activeT });
+    document.querySelectorAll('[data-opstab]').forEach(b => b.classList.toggle('active', b.dataset.opstab === activeT));
+    if ($('opsRoutePane')) $('opsRoutePane').hidden = activeT !== 'route';
+    if ($('opsCampaignPane')) $('opsCampaignPane').hidden = activeT !== 'campaign';
     if ($('opsModal')) $('opsModal').hidden = false;
-    if (tabName === 'route') runRoutePlanner(); else runCampaignSim();
+    if (activeT === 'route') {
+      const curKey = `${$('rtPortSel')?.value || ''}|${$('rtDestSel')?.value || ''}|${$('rtVesSel')?.value || ''}|${$('rtSpdIn')?.value || ''}|${$('rtWorkIn')?.value || ''}`;
+      if (!lastRouteRes || lastRouteKey !== curKey || !routeLayer.getLayers().length) runRoutePlanner();
+    } else if (!lastCampRes || forceSelect) {
+      runCampaignSim();
+    }
   }
-  if ($('opsBtn')) $('opsBtn').onclick = () => openOpsForStation(selected && stations[selected] ? selected : Object.keys(stations)[0], 'route');
+  if ($('opsBtn')) $('opsBtn').onclick = () => openOpsForStation(null, null, false);
   if ($('opsClose')) $('opsClose').onclick = () => { $('opsModal').hidden = true; };
   if ($('opsModal')) $('opsModal').onclick = (e) => { if (e.target === $('opsModal')) $('opsModal').hidden = true; };
   document.querySelectorAll('[data-opstab]').forEach(b => b.onclick = () => {
     const t = b.dataset.opstab;
+    saveRouteCfg({ activeTab: t });
     document.querySelectorAll('[data-opstab]').forEach(x => x.classList.toggle('active', x === b));
     if ($('opsRoutePane')) $('opsRoutePane').hidden = t !== 'route';
     if ($('opsCampaignPane')) $('opsCampaignPane').hidden = t !== 'campaign';
+    if (t === 'route' && !lastRouteRes) runRoutePlanner();
+    if (t === 'campaign' && !lastCampRes) runCampaignSim();
   });
   if ($('rtRunBtn')) $('rtRunBtn').onclick = runRoutePlanner;
-  if ($('rtClrMapBtn')) $('rtClrMapBtn').onclick = () => routeLayer.clearLayers();
+  if ($('rtSaveBtn')) $('rtSaveBtn').onclick = () => {
+    populateOpsSelects(null, false);
+    const portId = $('rtPortSel')?.value || routeCfg.portId;
+    const destId = $('rtDestSel')?.value || routeCfg.destId;
+    const vesselId = $('rtVesSel')?.value || routeCfg.vesselId || 'ctv_24m';
+    const speedKts = +($('rtSpdIn')?.value || 22);
+    const workH = +($('rtWorkIn')?.value || 6);
+    const portObj = STAGING_PORTS.find(p => p.id === portId);
+    const destObj = getStation(destId);
+    const pShort = (portObj ? portObj.name : portId).split(',')[0].split('/')[0].trim();
+    const dShort = (destObj ? destObj.name : destId).slice(0, 22);
+    const vShort = VESSELS[vesselId]?.short || vesselId;
+    const key = `${portId}|${destId}|${vesselId}`;
+    const rec = { key, label: `${pShort} → ${dShort} (${vShort})`, portId, destId, vesselId, speedKts, workH };
+    savedRoutes = [rec].concat(savedRoutes.filter(r => r.key !== key)).slice(0, 12);
+    try { localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(savedRoutes)); } catch (_) {}
+    renderSavedRoutes();
+    if (!lastRouteRes || lastRouteKey !== `${key}|${speedKts}|${workH}`) runRoutePlanner();
+  };
+  if ($('rtClrMapBtn')) $('rtClrMapBtn').onclick = () => { routeLayer.clearLayers(); saveRouteCfg({ plotted: false }); };
   if ($('cmpRunBtn')) $('cmpRunBtn').onclick = runCampaignSim;
   if ($('rtCsvBtn')) $('rtCsvBtn').onclick = () => {
     if (!lastRouteRes) return;
@@ -2071,7 +2566,8 @@
     }
   }
   function openMwsForStation(sid) {
-    populateOpsSelects(sid);
+    populateOpsSelects(null, false);
+    if ($('mwsStnSel') && sid && stations[sid]) $('mwsStnSel').value = sid;
     renderMwsModal();
     if ($('mwsModal')) $('mwsModal').hidden = false;
   }
@@ -2144,5 +2640,9 @@
     }
     if ($('sensorSyncMsg')) $('sensorSyncMsg').textContent = `Static dry-run: parsed 4 ${prov} packets for ${sidSens} anchored at ${stnRef} (fit scale ×1.06; connect API server to persist in SQLite).`;
   };
+  if (routeCfg && routeCfg.plotted && routeCfg.portId && routeCfg.destId && getStation(routeCfg.destId)) {
+    populateOpsSelects(null, false);
+    runRoutePlanner();
+  }
   if (isTourFirstVisit() && !window.location.hash) setTimeout(() => startTour(0), 450);
 })();

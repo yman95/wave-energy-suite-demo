@@ -771,6 +771,7 @@ table.kv td:last-child{text-align:right;font-family:var(--f-num);font-variant-nu
 .keys{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:12px}
 .keys .num{text-align:right}
 .mobile-btn{display:none}
+.ais-heat-tiles{filter:hue-rotate(145deg) saturate(2.9) brightness(1.18) contrast(1.28)}
 @media (max-width:760px){
   body{font-size:13px}
   #side{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -1102,10 +1103,10 @@ const cableLayer = L.layerGroup((mo.cables || []).map(pts => {
     : L.polyline(pts, {renderer:cableR, color:'#f59e0b', weight:1.4, dashArray:'4 3', interactive:false});
 }));
 const aisUrl = mo.ais_tile_url || 'https://coast.noaa.gov/arcgis/rest/services/MarineCadastre/AISVesselTransitCounts2025/MapServer/tile/{z}/{y}/{x}';
-const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.65 });
+const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.80, className: 'ais-heat-tiles' });
 L.control.layers(
   { 'Esri Satellite (online)': esriSat, 'Esri Ocean (bathymetry, online)': esriOcean, 'Offline coastlines': offlineBasemap },
-  { 'Submarine cables (NOAA + TeleGeography Global, offline)': cableLayer, 'AIS vessel traffic (US MarineCadastre, online)': aisLayer },
+  { 'Submarine cables (NOAA + TeleGeography Global, offline)': cableLayer, 'AIS vessel traffic — amber/coral (US MarineCadastre, online)': aisLayer },
   { position: 'topright', collapsed: true }
 ).addTo(map);
 (function initPrefs(){
