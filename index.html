@@ -125,7 +125,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
       gap: 20px;
       margin: 26px 0 28px;
     }
@@ -254,6 +254,11 @@
     .tour-dots { display: flex; gap: 5px; align-items: center; }
     .tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); display: block; }
     .tour-dots i.on { background: var(--accent); width: 14px; border-radius: 99px; }
+    @media (max-width: 640px) {
+      body { padding: 18px 12px 36px; }
+      .panel, .card { padding: 14px 12px; }
+      .pref-bar { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+    }
     @media print { .tour-ring, .tour-card { display: none !important; } }
     footer {
       margin-top: 20px;

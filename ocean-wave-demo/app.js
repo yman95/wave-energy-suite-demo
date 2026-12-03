@@ -407,8 +407,14 @@
       vm.setTooltipContent(`<b>${s.name}</b> · Virtual Buoy (AI-Simulated)<br>${txt}`);
     });
     const s0 = stations[Object.keys(stations)[0]];
-    $('lead').textContent = `T+${curLead} h` + (curLead > 72 ? ` (Day ${Math.ceil(curLead / 24)})` : '');
-    $('valid').textContent = fmtT(addH(DATA.issued || s0.t0, curLead));
+    const isMob = window.innerWidth <= 768;
+    $('lead').textContent = `T+${curLead} h` + (curLead > 72 ? (isMob ? ` (D${Math.ceil(curLead / 24)})` : ` (Day ${Math.ceil(curLead / 24)})`) : '');
+    $('valid').textContent = isMob ? fmtT(addH(DATA.issued || s0.t0, curLead)).slice(0, 12) + 'Z' : fmtT(addH(DATA.issued || s0.t0, curLead));
+    if ($('sliderTicks')) {
+      $('sliderTicks').innerHTML = hzMode === '240'
+        ? '<span>T+1h</span><span>Day 3</span><span>Day 6</span><span>Day 10</span>'
+        : '<span>T+1h</span><span>+24h</span><span>+48h</span><span>+72h</span>';
+    }
     legend();
     Object.entries(gaugeMarkers).forEach(([gid, cm]) => {
       const f = floodAt(gid, hi).lvl;
@@ -673,19 +679,42 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     za: [[-12, 18], 3],
     cl: [[-35, -66], 4],
   };
+  function setTopCollapsed(collapsed) {
+    const tp = $('topPanel'), pb = $('panelToggleBtn');
+    const c = !!collapsed;
+    if (tp) tp.classList.toggle('collapsed', c);
+    document.body.classList.toggle('top-collapsed', c);
+    if (pb) {
+      pb.textContent = c ? '☰ Controls' : '▴ Hide';
+      pb.setAttribute('aria-expanded', c ? 'false' : 'true');
+    }
+  }
+  function collapseMobile() {
+    if (window.innerWidth <= 768) setTopCollapsed(true);
+  }
+  if ($('panelToggleBtn')) $('panelToggleBtn').onclick = () => {
+    setTopCollapsed(!$('topPanel')?.classList.contains('collapsed'));
+  };
+  if (window.innerWidth <= 768) setTopCollapsed(true);
+
   document.querySelectorAll('#regionBar .rbtn[data-region]').forEach(b => {
     b.onclick = () => {
       const v = REGION_VIEWS[b.dataset.region];
       if (!v) return;
       document.querySelectorAll('#regionBar .rbtn').forEach(x => x.classList.toggle('active', x === b));
       map.setView(v[0], v[1]);
+      collapseMobile();
     };
   });
   $('virtualBtn').onclick = () => {
     virtualMode = !virtualMode;
     $('virtualBtn').classList.toggle('active', virtualMode);
     document.body.classList.toggle('virtual-mode', virtualMode);
+    if (virtualMode) collapseMobile();
   };
+  ['layersBtn', 'wlBtn', 'opsBtn', 'skillBtn', 'alertBadge', 'livePill', 'apiBtn'].forEach(id => {
+    if ($(id)) $(id).addEventListener('click', collapseMobile);
+  });
   if ($('themeBtn')) $('themeBtn').onclick = () => applyTheme(isLight() ? 'dark' : 'light');
   map.on('click', (e) => {
     if (!virtualMode) return;
@@ -708,6 +737,14 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       refresh();
     };
   });
+  function stepLead(delta) {
+    const nAct = activeH().length;
+    hi = Math.max(0, Math.min(nAct - 1, hi + delta));
+    if ($('hour')) $('hour').value = hi + 1;
+    refresh();
+  }
+  if ($('stepPrev')) $('stepPrev').onclick = () => stepLead(-1);
+  if ($('stepNext')) $('stepNext').onclick = () => stepLead(1);
   $('hour').oninput = (e) => { hi = +e.target.value - 1; refresh(); };
   let timer = null;
   $('play').onclick = () => {
@@ -873,6 +910,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   let win = { a: 1, b: 72, dev: hasDevices ? (DATA.devices.rm3 ? 'rm3' : Object.keys(DATA.devices)[0]) : 'custom', vessel: 'ctv_24m', cw: 10, eff: 0.3, hsLim: 2.0, survHs: 6.5, teLim: 0, wspdLim: 0, hmaxLim: 0, crossLim: 0, currLim: 0, minH: 6 };
   function openDrawer(sid) {
     selected = sid;
+    collapseMobile();
     if (sid !== 'v:custom' && virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
     $('drawer').hidden = false; document.body.classList.add('drawer-open'); refresh();
   }
@@ -1634,30 +1672,35 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       $('drawer').hidden = true; document.body.classList.remove('drawer-open');
       selected = null; refresh();
     }
+    collapseMobile();
     tourOpenedDrawer = false;
     tourIdx = -1;
   }
   const TOUR_STEPS = [
     {
       target: '.modes',
+      onEnter: () => { if (window.innerWidth <= 768) setTopCollapsed(false); },
       title: '1 · Map Views & Real vs. Virtual Markers',
       body: 'Maps open on <b>Esri Satellite</b> in <b>Wave Energy (kW/m)</b> mode. Switch anytime to <b>Sea state (H<sub>s</sub>)</b> or <b>Coastal warning</b>. Solid dots are <b>official ocean buoys</b>; dashed cyan rings are <b>AI-simulated Virtual Buoys</b> (click <i>Virtual Buoy</i> then anywhere offshore); white dots are tide gauges.',
       opt: '<b>Optimal Wave Energy Band:</b> Bright magenta/orange offshore belts (~20–70 kW/m) mark prime commercial WEC regimes.<br><small style="color:var(--muted)">Decision-support tool only — always verify life-safety actions against official NWS/NOAA/ECCC/BOM warnings (click <i>Notice</i> anytime).</small>',
     },
     {
       target: '#layersBtn',
+      onEnter: () => { if (window.innerWidth <= 768) setTopCollapsed(false); },
       title: '2 · Switch Map, Permitting & Satellite Layers',
       body: 'Click <b>⚖ Layers</b> here to toggle <b>Shipping Lanes &amp; IMO TSS</b>, <b>Indigenous/Tribal Territories</b>, <b>MPAs</b>, <b>Submarine Cables</b> &amp; <b>AIS traffic</b>.<br>To switch base maps (<b>Esri Satellite</b> default, <b>Esri Ocean bathymetry</b>, or <b>Offline coastlines</b>), use the <b>layer stack button</b> at the bottom-right corner of the map.',
       opt: '<b>Permitting Tip:</b> Turn on all 4 regulatory layers inside <b>⚖ Layers</b> before finalizing mooring or cable corridors.',
     },
     {
       target: '#prefBar',
+      onEnter: () => { if (window.innerWidth <= 768) setTopCollapsed(false); },
       title: '3 · Change Font Size & Color Scheme',
       body: 'Adjust text size with <b>A− / A / A+</b> and switch <b>☀ Light / ☾ Dark</b> themes here — your preference automatically syncs across the Landing Page, Forecast Map, and Site Atlas.',
       opt: '<b>Also Here:</b> Connect a local Python server via <b>API</b> for live server-side Virtual Buoys, or replay this guide anytime with <b>? Tour</b>.',
     },
     {
       target: '.time-panel',
+      onEnter: () => { collapseMobile(); },
       title: '4 · 72h Hourly vs. 10-Day (240h) Timeline',
       body: 'Press <b>▶</b> to animate waves worldwide, scrub any forecast hour from <b>T+1h</b> to <b>T+72h</b>, or click <b>10d</b> to unlock Day 4–10 (240h) offshore vessel mobilization.',
       opt: '<b>How to Read Color Scale:</b> Wave energy scales from indigo (calm) → violet/pink (moderate 20–40 kW/m) → orange/gold (&ge;50–100+ kW/m).',
