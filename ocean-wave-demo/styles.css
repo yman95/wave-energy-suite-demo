@@ -54,7 +54,12 @@ html, body { height: 100%; background: var(--bg); color: var(--text); font-famil
 .fbtn:hover { color: var(--text); }
 .fbtn.active { background: var(--accent); color: #04121f; }
 :root[data-theme="light"] .fbtn.active { color: #ffffff; }
-body.virtual-mode #map { cursor: crosshair; }
+body.virtual-mode #map, body.ruler-mode #map { cursor: crosshair; }
+.ruler-hud { bottom: 132px; left: 16px; width: min(22.5rem, calc(100vw - 32px)); padding: 10px 12px; z-index: 1085; font-size: 0.84rem; }
+.ruler-hud h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+.ruler-totals { font-family: 'JetBrains Mono', monospace; font-size: 0.98rem; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+.ruler-sub { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+.leaflet-control-scale-line { background: var(--panel) !important; color: var(--text) !important; border-color: var(--accent) !important; font-family: 'JetBrains Mono', monospace !important; font-size: 0.72rem !important; backdrop-filter: blur(8px); }
 .time-panel { left: 50%; transform: translateX(-50%); bottom: 18px; width: min(52rem, calc(100vw - 32px)); padding: 12px 16px; }
 .time-row { display: flex; align-items: center; gap: 8px 10px; }
 .icon-btn { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--ctrl-bg); color: var(--text); cursor: pointer; flex: none; }
@@ -137,7 +142,8 @@ input[type=range] { width: 100%; min-width: 0; height: 24px; cursor: pointer; ac
   input[type=range] { height: 28px; }
   .legend { grid-template-columns: 1fr; gap: 3px; margin-top: 6px; font-size: 0.72rem; }
   #legend-ticks { grid-column: 1; font-size: 0.68rem; }
-  body:not(.drawer-open) .leaflet-bottom.leaflet-right { bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
+  body:not(.drawer-open) .leaflet-bottom.leaflet-right, body:not(.drawer-open) .leaflet-bottom.leaflet-left { bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
+  .ruler-hud { bottom: calc(146px + env(safe-area-inset-bottom, 0px)); left: 8px; right: 8px; width: auto; }
   #layersPop { top: calc(60px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 190px); overflow-y: auto; }
   .drawer { top: auto; height: 70dvh; max-height: calc(100dvh - 60px); bottom: 0; right: 0; left: 0; width: 100%; border-radius: 14px 14px 0 0; z-index: 1200; padding: 14px 14px calc(18px + env(safe-area-inset-bottom, 0px)); }
   .modal-ovl { padding: 10px; }

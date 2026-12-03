@@ -171,6 +171,7 @@
   }
   const map = L.map('map', { zoomControl: false, worldCopyJump: true, minZoom: 2 }).setView([22, -25], 2);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.scale({ position: 'bottomleft', metric: true, imperial: true, maxWidth: 160 }).addTo(map);
   // Basemap: Esri Satellite (default when online) + bundled offline Natural Earth coastlines fallback
   const offline = L.layerGroup();
   let landGeo = null, lakesGeo = null, countriesGeo = null;
@@ -195,7 +196,8 @@
   if (navigator.onLine !== false) esriSat.addTo(map);
   else offline.addTo(map);
   const isLight = () => document.documentElement.dataset.theme === 'light';
-  let mode = 'energy', hi = 0, selected = null, virtualMode = false, virtualPins = [];
+  let mode = 'energy', hi = 0, selected = null, virtualMode = false, virtualPins = [], rulerMode = false, rulerPts = [];
+  const rulerLayer = L.layerGroup().addTo(map);
   function clearVirtualPins() { virtualPins.forEach(p => map.removeLayer(p)); virtualPins = []; }
   const markers = {}, vMarkers = {}, gaugeMarkers = {};
   function applyTheme(t) {
@@ -347,7 +349,7 @@
   }
   const HS_LUT = buildColorLut(HS_STOPS, 8.0);
   const P_LUT = buildColorLut(P_STOPS, 100.0);
-  let heatSrc = null;
+  let heatSrc = null, ggCache = null;
   function ensureHeatSources() {
     if (heatSrc) return heatSrc;
     const ids = [], lats = [], lons = [], biases = [];
@@ -360,6 +362,72 @@
       candIdx: new Int16Array(6), candD2: new Float64Array(6), candW: new Float64Array(6),
     };
     return heatSrc;
+  }
+  function ensureGlobalGrid() {
+    if (ggCache !== null) return ggCache;
+    const gg = DATA.global_grid;
+    if (!gg || !gg.hours || !gg.hours.length || !gg.hs20 || !gg.p1) { ggCache = false; return false; }
+    const hsFrames = gg.hs20.map(arr => Int16Array.from(arr));
+    const pFrames = gg.p1.map(arr => Int16Array.from(arr));
+    ggCache = {
+      lat0: gg.lat0, dlat: gg.dlat, nlat: gg.nlat,
+      lon0: gg.lon0, dlon: gg.dlon, nlon: gg.nlon,
+      t0Ms: new Date(gg.t0 || DATA.issued).getTime(),
+      hours: gg.hours,
+      hsFrames, pFrames,
+      curFrame: new Float32Array(gg.nlat * gg.nlon),
+    };
+    return ggCache;
+  }
+  function buildGlobalGridFrame(gg, targetMs, isSea) {
+    const hRel = (targetMs - gg.t0Ms) / 3600e3;
+    const hrs = gg.hours, nT = hrs.length;
+    let t0i = 0, t1i = 0, tf = 0;
+    if (hRel <= hrs[0]) { t0i = t1i = 0; }
+    else if (hRel >= hrs[nT - 1]) { t0i = t1i = nT - 1; }
+    else {
+      for (let i = 0; i < nT - 1; i++) {
+        if (hRel <= hrs[i + 1]) {
+          t0i = i; t1i = i + 1;
+          tf = (hRel - hrs[i]) / Math.max(1, hrs[i + 1] - hrs[i]);
+          break;
+        }
+      }
+    }
+    const frames = isSea ? gg.hsFrames : gg.pFrames;
+    const f0 = frames[t0i], f1 = frames[t1i], out = gg.curFrame;
+    const scale = isSea ? 0.05 : 1.0;
+    const nC = out.length;
+    for (let i = 0; i < nC; i++) {
+      const v0 = f0[i], v1 = f1[i];
+      if (v0 >= 0 && v1 >= 0) out[i] = (v0 + (v1 - v0) * tf) * scale;
+      else if (v0 >= 0) out[i] = v0 * scale;
+      else if (v1 >= 0) out[i] = v1 * scale;
+      else out[i] = -1;
+    }
+    return out;
+  }
+  function sampleGlobalGrid(gg, curF, la, lo) {
+    const rF = (la - gg.lat0) / gg.dlat;
+    if (rF < -0.5 || rF > gg.nlat - 0.5) return -1;
+    const lo360 = ((lo % 360) + 360) % 360;
+    const cF = ((lo360 - gg.lon0) / gg.dlon + gg.nlon) % gg.nlon;
+    const r0 = Math.max(0, Math.min(gg.nlat - 1, Math.floor(rF)));
+    const r1 = Math.min(gg.nlat - 1, r0 + 1);
+    const fr = Math.max(0, Math.min(1, rF - r0));
+    const c0 = Math.floor(cF) % gg.nlon;
+    const c1 = (c0 + 1) % gg.nlon;
+    const fc = cF - Math.floor(cF);
+    const nl = gg.nlon;
+    const v00 = curF[r0 * nl + c0], v01 = curF[r0 * nl + c1];
+    const v10 = curF[r1 * nl + c0], v11 = curF[r1 * nl + c1];
+    let wSum = 0, valSum = 0;
+    const w00 = (1 - fr) * (1 - fc), w01 = (1 - fr) * fc, w10 = fr * (1 - fc), w11 = fr * fc;
+    if (v00 >= 0) { valSum += v00 * w00; wSum += w00; }
+    if (v01 >= 0) { valSum += v01 * w01; wSum += w01; }
+    if (v10 >= 0) { valSum += v10 * w10; wSum += w10; }
+    if (v11 >= 0) { valSum += v11 * w11; wSum += w11; }
+    return wSum > 0 ? (valSum / wSum) : -1;
   }
 
   const WaveHeatLayer = L.Layer.extend({
@@ -408,13 +476,17 @@
       if (this._gridKey === key && this._cache) return;
       ensureFastLandMask();
       const src = ensureHeatSources();
+      const hasGG = !!ensureGlobalGrid();
       const nCells = gw * gh;
       const idxArr = new Int16Array(nCells * 4);
       const wArr = new Float32Array(nCells * 4);
+      const cellLat = new Float32Array(nCells);
+      const cellLon = new Float32Array(nCells);
+      const cellDMin = new Float32Array(nCells);
       const alphaArr = new Uint8Array(nCells);
       const sLat = src.lat, sLon = src.lon, sBias = src.bias, nSrc = src.n;
       const cIdx = src.candIdx, cD2 = src.candD2, cW = src.candW;
-      const maxD2 = 392.0; // ~2200 km search box squared in degrees
+      const maxD2 = 392.0; // ~2200 km local IDW reach
 
       for (let py = 0, ci = 0; py < gh; py++) {
         const yPx = (py + 0.5) * sz.y / gh;
@@ -422,6 +494,7 @@
           const ll = m.containerPointToLatLng([(px + 0.5) * sz.x / gw, yPx]);
           const la = ll.lat, lo = wrapLon(ll.lng);
           if (la < -76 || la > 78 || fastIsLand(la, lo)) { alphaArr[ci] = 0; continue; }
+          cellLat[ci] = la; cellLon[ci] = lo;
           const cosL = Math.max(0.2, Math.cos(la * 0.0174532925));
           let fill = 0, maxPos = 0, maxVal = -1;
           for (let k = 0; k < nSrc; k++) {
@@ -442,7 +515,12 @@
               for (let r = 1; r < 6; r++) if (cD2[r] > maxVal) { maxVal = cD2[r]; maxPos = r; }
             }
           }
-          if (!fill) { alphaArr[ci] = 0; continue; }
+          const base = ci * 4;
+          if (!fill) {
+            idxArr[base] = -1; cellDMin[ci] = 9999;
+            alphaArr[ci] = (hasGG && la >= -60 && la <= 72) ? 215 : 0;
+            continue;
+          }
           let dMin = 9999;
           for (let r = 0; r < fill; r++) {
             const k = cIdx[r];
@@ -451,9 +529,8 @@
             const blocked = dKm < 650 && fastSegCrossesLand(la, lo, sLat[k], sLon[k]);
             cW[r] = (sBias[k] / Math.pow(Math.max(dKm, 12), 2.1)) * (blocked ? 0.04 : 1.0);
           }
-          if (dMin > 2200) { alphaArr[ci] = 0; continue; }
+          cellDMin[ci] = dMin;
           let sumW = 0;
-          const base = ci * 4;
           const nTake = fill < 4 ? fill : 4;
           for (let t = 0; t < nTake; t++) {
             let bestR = t;
@@ -466,44 +543,74 @@
             wArr[base + t] = cW[t];
             sumW += cW[t];
           }
-          if (sumW <= 0) { alphaArr[ci] = 0; continue; }
+          if (sumW <= 0) {
+            idxArr[base] = -1;
+            alphaArr[ci] = (hasGG && la >= -60 && la <= 72) ? 215 : 0;
+            continue;
+          }
           const invW = 1.0 / sumW;
           for (let t = 0; t < 4; t++) {
             if (t < nTake) wArr[base + t] *= invW;
             else { idxArr[base + t] = -1; wArr[base + t] = 0; }
           }
-          const fade = dMin > 1200 ? Math.max(0.25, 1 - (dMin - 1200) / 1100) : 1.0;
-          alphaArr[ci] = Math.round(215 * fade);
+          if (hasGG && la >= -60 && la <= 72) alphaArr[ci] = 215;
+          else if (dMin <= 2200) alphaArr[ci] = Math.round(215 * (dMin > 1200 ? Math.max(0.25, 1 - (dMin - 1200) / 1100) : 1.0));
+          else alphaArr[ci] = 0;
         }
       }
       if (!this._img || this._off.width !== gw || this._off.height !== gh) {
         this._off.width = gw; this._off.height = gh;
         this._img = this._octx.createImageData(gw, gh);
       }
-      this._cache = { gw, gh, nCells, idxArr, wArr, alphaArr };
+      this._cache = { gw, gh, nCells, idxArr, wArr, cellLat, cellLon, cellDMin, alphaArr };
       this._gridKey = key;
     },
     redraw: function () {
       if (!this._map || !this._canvas) return;
       this._buildGrid();
-      const { nCells, idxArr, wArr, alphaArr } = this._cache;
+      const { nCells, idxArr, wArr, cellLat, cellLon, cellDMin, alphaArr } = this._cache;
       const src = heatSrc, vals = src.vals, ids = src.ids;
       for (let k = 0; k < src.n; k++) vals[k] = value(ids[k], hi);
       const isSea = mode === 'sea';
       const lut = isSea ? HS_LUT : P_LUT;
       const invMax = isSea ? (255 / 8.0) : (255 / 100.0);
       const d = this._img.data;
+      const gg = ensureGlobalGrid();
+      let curGG = null;
+      if (gg) {
+        const hArr = activeH();
+        const curLead = hArr[Math.min(hi, hArr.length - 1)] || 1;
+        const s0 = stations[Object.keys(stations)[0]];
+        const targetMs = new Date(DATA.issued || (s0 && s0.t0)).getTime() + curLead * 3600e3;
+        curGG = buildGlobalGridFrame(gg, targetMs, isSea);
+      }
 
       for (let ci = 0; ci < nCells; ci++) {
         const a = alphaArr[ci];
         const o = ci * 4;
         if (!a) { d[o + 3] = 0; continue; }
         const base = ci * 4;
+        const i0 = idxArr[base];
+        let locVal = -1;
+        if (i0 >= 0) {
+          locVal = wArr[base] * vals[i0];
+          const i1 = idxArr[base + 1]; if (i1 >= 0) locVal += wArr[base + 1] * vals[i1];
+          const i2 = idxArr[base + 2]; if (i2 >= 0) locVal += wArr[base + 2] * vals[i2];
+          const i3 = idxArr[base + 3]; if (i3 >= 0) locVal += wArr[base + 3] * vals[i3];
+        }
+        const bgVal = curGG ? sampleGlobalGrid(gg, curGG, cellLat[ci], cellLon[ci]) : -1;
         let val = 0;
-        const i0 = idxArr[base]; if (i0 >= 0) val += wArr[base] * vals[i0];
-        const i1 = idxArr[base + 1]; if (i1 >= 0) val += wArr[base + 1] * vals[i1];
-        const i2 = idxArr[base + 2]; if (i2 >= 0) val += wArr[base + 2] * vals[i2];
-        const i3 = idxArr[base + 3]; if (i3 >= 0) val += wArr[base + 3] * vals[i3];
+        if (locVal >= 0 && bgVal >= 0) {
+          const dMin = cellDMin[ci];
+          const wLoc = dMin <= 140 ? 1.0 : Math.exp(-((dMin - 140) * (dMin - 140)) / 96800.0);
+          val = wLoc * locVal + (1.0 - wLoc) * bgVal;
+        } else if (locVal >= 0) {
+          val = locVal;
+        } else if (bgVal >= 0) {
+          val = bgVal;
+        } else {
+          d[o + 3] = 0; continue;
+        }
         let li = (val * invMax) | 0;
         if (li < 0) li = 0; else if (li > 255) li = 255;
         const lo3 = li * 3;
@@ -728,7 +835,7 @@
     const lo0 = wrapLon(s.lon);
     markers[sid] = WORLD_OFFSETS.map(off => {
       const mk = L.circleMarker([s.lat, lo0 + off], { radius: 9, weight: 2, color: '#0b1220', fillOpacity: 0.95 }).addTo(map);
-      mk.on('click', () => openDrawer(sid));
+      mk.on('click', (ev) => { if (rulerMode) { L.DomEvent.stopPropagation(ev); addRulerPoint(s.lat, s.lon); return; } openDrawer(sid); });
       mk.bindTooltip('', { className: 'stn-tip', direction: 'top', offset: [0, -8] });
       return mk;
     });
@@ -739,7 +846,7 @@
     const lo0 = wrapLon(vp.lon);
     vMarkers[vsid] = WORLD_OFFSETS.map(off => {
       const vm = L.circleMarker([vp.lat, lo0 + off], { radius: 6, weight: 2, color: '#38bdf8', dashArray: '3 2', fillOpacity: 0.92 }).addTo(map);
-      vm.on('click', (ev) => { L.DomEvent.stopPropagation(ev); openDrawer(vsid); });
+      vm.on('click', (ev) => { L.DomEvent.stopPropagation(ev); if (rulerMode) { addRulerPoint(vp.lat, vp.lon); return; } openDrawer(vsid); });
       vm.bindTooltip('', { className: 'stn-tip', direction: 'top', offset: [0, -6] });
       return vm;
     });
@@ -761,7 +868,7 @@
     gaugeMarkers[gid] = WORLD_OFFSETS.map(off => {
       const cm = L.circleMarker([g.lat, lo0 + off], { radius: 4, weight: 1, color: '#0b1220', fillColor: '#e2e8f0', fillOpacity: .9 }).addTo(map);
       cm.bindTooltip(tip, { className: 'stn-tip', direction: 'top' });
-      cm.on('click', () => openDrawer(stations[g.buoy] ? g.buoy : 'g:' + gid));
+      cm.on('click', (ev) => { if (rulerMode) { L.DomEvent.stopPropagation(ev); addRulerPoint(g.lat, g.lon); return; } openDrawer(stations[g.buoy] ? g.buoy : 'g:' + gid); });
       return cm;
     });
   });
@@ -1111,17 +1218,110 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       collapseMobile();
     };
   });
+  function rulerBearing(la1, lo1, la2, lo2) {
+    const r = Math.PI / 180, p1 = la1 * r, p2 = la2 * r, dl = shortestDlon(lo1, lo2) * r;
+    const y = Math.sin(dl) * Math.cos(p2);
+    const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+    return ((Math.atan2(y, x) / r) + 360) % 360;
+  }
+  function greatCirclePts(p1, p2, steps = 24) {
+    const r = Math.PI / 180;
+    const la1 = p1[0] * r, lo1 = p1[1] * r, la2 = p2[0] * r, lo2 = p2[1] * r;
+    const v1 = [Math.cos(la1) * Math.cos(lo1), Math.cos(la1) * Math.sin(lo1), Math.sin(la1)];
+    const v2 = [Math.cos(la2) * Math.cos(lo2), Math.cos(la2) * Math.sin(lo2), Math.sin(la2)];
+    const dot = Math.max(-1, Math.min(1, v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]));
+    const om = Math.acos(dot);
+    if (om < 1e-5) return [p1, [p2[0], p1[1] + shortestDlon(p1[1], p2[1])]];
+    const sinOm = Math.sin(om), out = [];
+    let prevLo = p1[1];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const a = Math.sin((1 - t) * om) / sinOm, b = Math.sin(t * om) / sinOm;
+      const x = a * v1[0] + b * v2[0], y = a * v1[1] + b * v2[1], z = a * v1[2] + b * v2[2];
+      const la = Math.atan2(z, Math.hypot(x, y)) / r;
+      const loW = wrapLon(Math.atan2(y, x) / r);
+      const uLo = prevLo + shortestDlon(prevLo, loW);
+      prevLo = uLo;
+      out.push([la, uLo]);
+    }
+    return out;
+  }
+  function updateRuler() {
+    rulerLayer.clearLayers();
+    const hud = $('rulerHud');
+    let totKm = 0, lastBrg = null, segHtml = '';
+    for (let i = 0; i < rulerPts.length; i++) {
+      const pt = rulerPts[i];
+      WORLD_OFFSETS.forEach(off => {
+        L.circleMarker([pt[0], pt[1] + off], { radius: 5.5, weight: 2, color: '#ffffff', fillColor: i === 0 ? '#38bdf8' : '#f59e0b', fillOpacity: 1 })
+          .bindTooltip(`Pt ${i + 1}: ${pt[0].toFixed(2)}°, ${pt[1].toFixed(2)}°`, { className: 'stn-tip', direction: 'top' }).addTo(rulerLayer);
+      });
+      if (i > 0) {
+        const prev = rulerPts[i - 1];
+        const segKm = haversineKm(prev[0], prev[1], pt[0], pt[1]);
+        totKm += segKm;
+        lastBrg = rulerBearing(prev[0], prev[1], pt[0], pt[1]);
+        const gc = greatCirclePts(prev, pt, 24);
+        const segNm = segKm / 1.852;
+        const mid = gc[Math.floor(gc.length / 2)];
+        WORLD_OFFSETS.forEach(off => {
+          L.polyline(gc.map(q => [q[0], q[1] + off]), { color: '#facc15', weight: 2.8, dashArray: '6 4', opacity: 0.95 }).addTo(rulerLayer);
+          if (off === 0) {
+            L.circleMarker([mid[0], mid[1]], { radius: 0, opacity: 0, fillOpacity: 0 })
+              .bindTooltip(`${segKm.toFixed(1)} km · ${segNm.toFixed(1)} nm`, { permanent: rulerPts.length <= 5, direction: 'center', className: 'stn-tip' }).addTo(rulerLayer);
+          }
+        });
+        segHtml += `<div>Leg ${i}: <b>${segKm.toFixed(1)} km</b> (${segNm.toFixed(1)} nm) · ${lastBrg.toFixed(0)}°</div>`;
+      }
+    }
+    if (!hud) return;
+    if (!rulerMode && !rulerPts.length) { hud.hidden = true; return; }
+    hud.hidden = false;
+    const totNm = totKm / 1.852, totMi = totKm * 0.621371;
+    const ctvH = totNm / 22.0, sovH = totNm / 14.0;
+    const fmtEta = (h) => h >= 48 ? `${(h / 24).toFixed(1)} d` : `${h.toFixed(1)} h`;
+    hud.innerHTML = `<h4><span>📏 Distance Ruler (${rulerPts.length} pt${rulerPts.length === 1 ? '' : 's'})</span><button class="close" id="rulerCloseBtn" type="button" style="position:static;font-size:1.25rem" aria-label="Close ruler">×</button></h4>`
+      + (rulerPts.length < 2
+        ? `<div class="ruler-totals">${rulerPts.length ? 'Click next point on map…' : 'Click anywhere on ocean or buoy'}</div><div class="ruler-sub">Measures great-circle distance (km, nm, mi), bearing &amp; vessel transit ETA.</div>`
+        : `<div class="ruler-totals">${totKm.toFixed(1)} km · ${totNm.toFixed(1)} nm <small style="font-weight:500;color:var(--muted)">(${totMi.toFixed(1)} mi)</small></div>`
+          + `<div class="ruler-sub">${lastBrg != null ? `Heading: <b>${lastBrg.toFixed(0)}°</b> · ` : ''}ETA @ 22 kt CTV: <b>${fmtEta(ctvH)}</b> · @ 14 kt SOV: <b>${fmtEta(sovH)}</b>${segHtml}</div>`)
+      + `<div class="exp-row" style="margin-top:8px"><button class="exp-btn" id="rulerUndoBtn" type="button"${rulerPts.length ? '' : ' disabled'}>Undo</button><button class="exp-btn" id="rulerClrBtn" type="button"${rulerPts.length ? '' : ' disabled'}>Clear</button><button class="exp-btn" id="rulerDoneBtn" type="button">${rulerMode ? 'Finish Measuring' : 'Resume Adding'}</button></div>`;
+    if ($('rulerUndoBtn')) $('rulerUndoBtn').onclick = () => { rulerPts.pop(); updateRuler(); };
+    if ($('rulerClrBtn')) $('rulerClrBtn').onclick = () => { rulerPts = []; updateRuler(); };
+    if ($('rulerDoneBtn')) $('rulerDoneBtn').onclick = () => setRulerMode(!rulerMode);
+    if ($('rulerCloseBtn')) $('rulerCloseBtn').onclick = () => { rulerPts = []; setRulerMode(false); };
+  }
+  function addRulerPoint(lat, lon) {
+    rulerPts.push([+lat.toFixed(4), +wrapLon(lon).toFixed(4)]);
+    updateRuler();
+  }
+  function setRulerMode(on) {
+    rulerMode = !!on;
+    if (rulerMode && virtualMode) {
+      virtualMode = false;
+      $('virtualBtn')?.classList.remove('active');
+      document.body.classList.remove('virtual-mode');
+    }
+    $('rulerBtn')?.classList.toggle('active', rulerMode);
+    document.body.classList.toggle('ruler-mode', rulerMode);
+    if (rulerMode) collapseMobile();
+    updateRuler();
+  }
   $('virtualBtn').onclick = () => {
     virtualMode = !virtualMode;
+    if (virtualMode && rulerMode) setRulerMode(false);
     $('virtualBtn').classList.toggle('active', virtualMode);
     document.body.classList.toggle('virtual-mode', virtualMode);
     if (virtualMode) collapseMobile();
   };
+  if ($('rulerBtn')) $('rulerBtn').onclick = () => setRulerMode(!rulerMode);
   ['layersBtn', 'wlBtn', 'opsBtn', 'skillBtn', 'alertBadge', 'livePill', 'apiBtn'].forEach(id => {
     if ($(id)) $(id).addEventListener('click', collapseMobile);
   });
   if ($('themeBtn')) $('themeBtn').onclick = () => applyTheme(isLight() ? 'dark' : 'light');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && rulerMode) setRulerMode(false); });
   map.on('click', (e) => {
+    if (rulerMode) { addRulerPoint(e.latlng.lat, e.latlng.lng); return; }
     if (!virtualMode) return;
     openVirtualAt(+e.latlng.lat.toFixed(3), +e.latlng.lng.toFixed(3));
   });
