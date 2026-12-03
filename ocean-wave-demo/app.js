@@ -89,8 +89,8 @@
     return rgb(stops[stops.length - 1][1]);
   }
   const rgb = (c) => `rgb(${c.map(Math.round).join(',')})`;
-  const HS_STOPS = [[0, [30, 64, 175]], [1, [14, 165, 233]], [2, [45, 212, 191]], [3.5, [250, 204, 21]], [5, [249, 115, 22]], [8, [220, 38, 38]]];
-  const P_STOPS = [[0, [49, 46, 129]], [10, [124, 58, 237]], [25, [219, 39, 119]], [50, [249, 115, 22]], [100, [253, 230, 138]]];
+  const HS_STOPS = [[0, [29, 78, 216]], [1.2, [56, 189, 248]], [2.6, [254, 249, 195]], [4.2, [250, 204, 21]], [5.8, [249, 115, 22]], [8, [220, 38, 38]]];
+  const P_STOPS = [[0, [29, 78, 216]], [15, [56, 189, 248]], [35, [254, 249, 195]], [55, [250, 204, 21]], [75, [249, 115, 22]], [100, [220, 38, 38]]];
   const LVL = [{ c: '#34d399', t: 'No warning' }, { c: '#facc15', t: 'Advisory' }, { c: '#fb923c', t: 'Warning' }, { c: '#ef4444', t: 'Major' }];
 
   function gaugeTwlAt(g, q, i) {
@@ -277,32 +277,115 @@
   const aisUrl = DL.ais_tile_url || 'https://coast.noaa.gov/arcgis/rest/services/MarineCadastre/AISVesselTransitCounts2025/MapServer/tile/{z}/{y}/{x}';
   const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.80, className: 'ais-heat-tiles' });
 
-  // Spatial Ocean-Masked Wave Heatmap Overlay (syncs with Wave energy / Sea state mode & forecast lead hour)
-  function rampTuple(stops, x) {
-    if (x == null || isNaN(x)) return [71, 85, 105];
-    if (x <= stops[0][0]) return stops[0][1];
-    for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
-      const t = (x - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
-      return stops[i - 1][1].map((c, k) => Math.round(c + (stops[i][1][k] - c) * t));
+  // Spatial Ocean-Masked Wave Heatmap Overlay (O(1) 0.25deg raster land mask + TypedArray IDW + 256-entry RGB LUT)
+  const HEAT_MASK_W = 1440, HEAT_MASK_H = 720;
+  let fastLandMask = null;
+  function ensureFastLandMask() {
+    if (fastLandMask) return fastLandMask;
+    const mask = new Uint8Array(HEAT_MASK_W * HEAT_MASK_H);
+    const feats = window.BASEMAP && window.BASEMAP.land && window.BASEMAP.land.features;
+    if (feats && feats.length) {
+      const c = document.createElement('canvas');
+      c.width = HEAT_MASK_W; c.height = HEAT_MASK_H;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      const drawPoly = (rings) => {
+        ctx.beginPath();
+        for (let r = 0; r < rings.length; r++) {
+          const ring = rings[r];
+          if (!ring || !ring.length) continue;
+          ctx.moveTo((ring[0][0] + 180) * 4, (90 - ring[0][1]) * 4);
+          for (let i = 1; i < ring.length; i++) ctx.lineTo((ring[i][0] + 180) * 4, (90 - ring[i][1]) * 4);
+          ctx.closePath();
+        }
+        ctx.fill('evenodd');
+      };
+      for (let f = 0; f < feats.length; f++) {
+        const g = feats[f].geometry; if (!g) continue;
+        if (g.type === 'Polygon') drawPoly(g.coordinates);
+        else if (g.type === 'MultiPolygon') for (let p = 0; p < g.coordinates.length; p++) drawPoly(g.coordinates[p]);
+      }
+      const px = ctx.getImageData(0, 0, HEAT_MASK_W, HEAT_MASK_H).data;
+      for (let i = 0, j = 3; i < mask.length; i++, j += 4) mask[i] = px[j] > 96 ? 1 : 0;
     }
-    return stops[stops.length - 1][1];
+    fastLandMask = mask;
+    return mask;
   }
+  function fastIsLand(lat, lon) {
+    if (!fastLandMask) ensureFastLandMask();
+    const wlo = wrapLon(lon);
+    const x = Math.max(0, Math.min(HEAT_MASK_W - 1, ((wlo + 180) * 4) | 0));
+    const y = Math.max(0, Math.min(HEAT_MASK_H - 1, ((90 - lat) * 4) | 0));
+    return fastLandMask[y * HEAT_MASK_W + x] === 1;
+  }
+  function fastSegCrossesLand(lat1, lon1, lat2, lon2) {
+    const dlon = shortestDlon(lon1, lon2);
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 7;
+      const la = lat1 + t * (lat2 - lat1);
+      const lo = wrapLon(lon1 + t * dlon);
+      if (fastIsLand(la, lo) && !isCanalZoneJS(la, lo)) return true;
+    }
+    return false;
+  }
+  function buildColorLut(stops, maxV) {
+    const lut = new Uint8ClampedArray(256 * 3);
+    for (let i = 0; i < 256; i++) {
+      const v = (i / 255) * maxV;
+      let col = stops[stops.length - 1][1];
+      if (v <= stops[0][0]) col = stops[0][1];
+      else {
+        for (let s = 1; s < stops.length; s++) if (v <= stops[s][0]) {
+          const t = (v - stops[s - 1][0]) / (stops[s][0] - stops[s - 1][0]);
+          col = [stops[s - 1][1][0] + (stops[s][1][0] - stops[s - 1][1][0]) * t, stops[s - 1][1][1] + (stops[s][1][1] - stops[s - 1][1][1]) * t, stops[s - 1][1][2] + (stops[s][1][2] - stops[s - 1][1][2]) * t];
+          break;
+        }
+      }
+      lut[i * 3] = Math.round(col[0]); lut[i * 3 + 1] = Math.round(col[1]); lut[i * 3 + 2] = Math.round(col[2]);
+    }
+    return lut;
+  }
+  const HS_LUT = buildColorLut(HS_STOPS, 8.0);
+  const P_LUT = buildColorLut(P_STOPS, 100.0);
+  let heatSrc = null;
+  function ensureHeatSources() {
+    if (heatSrc) return heatSrc;
+    const ids = [], lats = [], lons = [], biases = [];
+    Object.entries(stations).forEach(([id, s]) => { ids.push(id); lats.push(s.lat); lons.push(wrapLon(s.lon)); biases.push(1.0); });
+    virtualPoints.forEach((vp, idx) => { ids.push('v:' + idx); lats.push(vp.lat); lons.push(wrapLon(vp.lon)); biases.push(1.35); });
+    heatSrc = {
+      n: ids.length, ids,
+      lat: Float32Array.from(lats), lon: Float32Array.from(lons), bias: Float32Array.from(biases),
+      vals: new Float32Array(ids.length),
+      candIdx: new Int16Array(6), candD2: new Float64Array(6), candW: new Float64Array(6),
+    };
+    return heatSrc;
+  }
+
   const WaveHeatLayer = L.Layer.extend({
     onAdd: function (m) {
       this._map = m;
       this._canvas = L.DomUtil.create('canvas', 'leaflet-layer wave-heatmap-canvas');
-      this._canvas.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;opacity:0.60;z-index:350;';
+      this._canvas.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;opacity:0.62;z-index:350;';
       this._off = document.createElement('canvas');
+      this._octx = this._off.getContext('2d');
+      this._ctx = this._canvas.getContext('2d');
       this._cache = null;
       this._gridKey = '';
+      this._raf = 0;
       m.getPanes().overlayPane.appendChild(this._canvas);
-      m.on('moveend zoomend viewreset resize', this._reset, this);
+      m.on('moveend zoomend viewreset resize', this._schedReset, this);
       this._reset();
     },
     onRemove: function (m) {
-      m.off('moveend zoomend viewreset resize', this._reset, this);
+      if (this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+      m.off('moveend zoomend viewreset resize', this._schedReset, this);
       if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
       this._canvas = null; this._cache = null; this._map = null;
+    },
+    _schedReset: function () {
+      if (this._raf) return;
+      this._raf = requestAnimationFrame(() => { this._raf = 0; this._reset(); });
     },
     _reset: function () {
       if (!this._map || !this._canvas) return;
@@ -318,76 +401,124 @@
     },
     _buildGrid: function () {
       const m = this._map, sz = m.getSize();
-      const gw = Math.min(108, Math.max(48, Math.round(sz.x / 12)));
-      const gh = Math.min(64, Math.max(28, Math.round(sz.y / 12)));
+      const gw = Math.min(80, Math.max(40, Math.round(sz.x / 16)));
+      const gh = Math.min(48, Math.max(24, Math.round(sz.y / 16)));
       const b = m.getBounds();
       const key = `${gw}x${gh}|${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${b.getNorth().toFixed(2)},${b.getEast().toFixed(2)}`;
       if (this._gridKey === key && this._cache) return;
-      const allSrc = Object.entries(stations).map(([id, s]) => ({ id, lat: s.lat, lon: s.lon, isV: false }))
-        .concat(virtualPoints.map((vp, idx) => ({ id: 'v:' + idx, lat: vp.lat, lon: vp.lon, isV: true })));
-      const cells = [];
-      for (let py = 0; py < gh; py++) {
+      ensureFastLandMask();
+      const src = ensureHeatSources();
+      const nCells = gw * gh;
+      const idxArr = new Int16Array(nCells * 4);
+      const wArr = new Float32Array(nCells * 4);
+      const alphaArr = new Uint8Array(nCells);
+      const sLat = src.lat, sLon = src.lon, sBias = src.bias, nSrc = src.n;
+      const cIdx = src.candIdx, cD2 = src.candD2, cW = src.candW;
+      const maxD2 = 392.0; // ~2200 km search box squared in degrees
+
+      for (let py = 0, ci = 0; py < gh; py++) {
         const yPx = (py + 0.5) * sz.y / gh;
-        for (let px = 0; px < gw; px++) {
-          const xPx = (px + 0.5) * sz.x / gw;
-          const ll = m.containerPointToLatLng([xPx, yPx]);
+        for (let px = 0; px < gw; px++, ci++) {
+          const ll = m.containerPointToLatLng([(px + 0.5) * sz.x / gw, yPx]);
           const la = ll.lat, lo = wrapLon(ll.lng);
-          if (la < -76 || la > 78 || isOnLand(la, lo)) { cells.push(null); continue; }
-          const ranked = [];
-          for (let k = 0; k < allSrc.length; k++) {
-            const sp = allSrc[k];
-            const d = haversineKm(la, lo, sp.lat, sp.lon);
-            if (d <= 2200) {
-              const blocked = d < 650 && segmentCrossesLand(la, lo, sp.lat, sp.lon);
-              const w = (sp.isV ? 1.35 : 1.0) / Math.pow(Math.max(d, 12), 2.1) * (blocked ? 0.04 : 1.0);
-              ranked.push([w, sp.id, d]);
+          if (la < -76 || la > 78 || fastIsLand(la, lo)) { alphaArr[ci] = 0; continue; }
+          const cosL = Math.max(0.2, Math.cos(la * 0.0174532925));
+          let fill = 0, maxPos = 0, maxVal = -1;
+          for (let k = 0; k < nSrc; k++) {
+            const dLa = sLat[k] - la;
+            if (dLa > 20 || dLa < -20) continue;
+            let dLo = sLon[k] - lo;
+            if (dLo > 180) dLo -= 360; else if (dLo < -180) dLo += 360;
+            dLo *= cosL;
+            const d2 = dLa * dLa + dLo * dLo;
+            if (d2 > maxD2) continue;
+            if (fill < 6) {
+              cIdx[fill] = k; cD2[fill] = d2;
+              if (d2 > maxVal) { maxVal = d2; maxPos = fill; }
+              fill++;
+            } else if (d2 < maxVal) {
+              cIdx[maxPos] = k; cD2[maxPos] = d2;
+              maxVal = cD2[0]; maxPos = 0;
+              for (let r = 1; r < 6; r++) if (cD2[r] > maxVal) { maxVal = cD2[r]; maxPos = r; }
             }
           }
-          ranked.sort((a, b2) => b2[0] - a[0]);
-          const top = ranked.slice(0, 4);
-          if (!top.length) { cells.push(null); continue; }
-          const sumW = top.reduce((t, r) => t + r[0], 0);
-          cells.push({ top: top.map(r => [r[1], r[0] / sumW]), dMin: Math.min(...top.map(r => r[2])) });
+          if (!fill) { alphaArr[ci] = 0; continue; }
+          let dMin = 9999;
+          for (let r = 0; r < fill; r++) {
+            const k = cIdx[r];
+            const dKm = haversineKm(la, lo, sLat[k], sLon[k]);
+            if (dKm < dMin) dMin = dKm;
+            const blocked = dKm < 650 && fastSegCrossesLand(la, lo, sLat[k], sLon[k]);
+            cW[r] = (sBias[k] / Math.pow(Math.max(dKm, 12), 2.1)) * (blocked ? 0.04 : 1.0);
+          }
+          if (dMin > 2200) { alphaArr[ci] = 0; continue; }
+          let sumW = 0;
+          const base = ci * 4;
+          const nTake = fill < 4 ? fill : 4;
+          for (let t = 0; t < nTake; t++) {
+            let bestR = t;
+            for (let r = t + 1; r < fill; r++) if (cW[r] > cW[bestR]) bestR = r;
+            if (bestR !== t) {
+              const tw = cW[t]; cW[t] = cW[bestR]; cW[bestR] = tw;
+              const ti = cIdx[t]; cIdx[t] = cIdx[bestR]; cIdx[bestR] = ti;
+            }
+            idxArr[base + t] = cIdx[t];
+            wArr[base + t] = cW[t];
+            sumW += cW[t];
+          }
+          if (sumW <= 0) { alphaArr[ci] = 0; continue; }
+          const invW = 1.0 / sumW;
+          for (let t = 0; t < 4; t++) {
+            if (t < nTake) wArr[base + t] *= invW;
+            else { idxArr[base + t] = -1; wArr[base + t] = 0; }
+          }
+          const fade = dMin > 1200 ? Math.max(0.25, 1 - (dMin - 1200) / 1100) : 1.0;
+          alphaArr[ci] = Math.round(215 * fade);
         }
       }
-      this._cache = { gw, gh, cells };
+      if (!this._img || this._off.width !== gw || this._off.height !== gh) {
+        this._off.width = gw; this._off.height = gh;
+        this._img = this._octx.createImageData(gw, gh);
+      }
+      this._cache = { gw, gh, nCells, idxArr, wArr, alphaArr };
       this._gridKey = key;
     },
     redraw: function () {
       if (!this._map || !this._canvas) return;
       this._buildGrid();
-      const { gw, gh, cells } = this._cache;
-      this._off.width = gw; this._off.height = gh;
-      const octx = this._off.getContext('2d');
-      const img = octx.createImageData(gw, gh);
-      const stops = mode === 'sea' ? HS_STOPS : P_STOPS;
-      const curVals = {};
-      Object.keys(stations).forEach(id => { curVals[id] = value(id, hi); });
-      virtualPoints.forEach((_, idx) => { const vsid = 'v:' + idx; curVals[vsid] = value(vsid, hi); });
-      for (let i = 0; i < cells.length; i++) {
-        const c = cells[i];
-        const o = i * 4;
-        if (!c) { img.data[o + 3] = 0; continue; }
+      const { nCells, idxArr, wArr, alphaArr } = this._cache;
+      const src = heatSrc, vals = src.vals, ids = src.ids;
+      for (let k = 0; k < src.n; k++) vals[k] = value(ids[k], hi);
+      const isSea = mode === 'sea';
+      const lut = isSea ? HS_LUT : P_LUT;
+      const invMax = isSea ? (255 / 8.0) : (255 / 100.0);
+      const d = this._img.data;
+
+      for (let ci = 0; ci < nCells; ci++) {
+        const a = alphaArr[ci];
+        const o = ci * 4;
+        if (!a) { d[o + 3] = 0; continue; }
+        const base = ci * 4;
         let val = 0;
-        for (let k = 0; k < c.top.length; k++) val += c.top[k][1] * (curVals[c.top[k][0]] || 0);
-        const rgbCol = rampTuple(stops, val);
-        const fade = c.dMin > 1200 ? Math.max(0.25, 1 - (c.dMin - 1200) / 1100) : 1.0;
-        img.data[o] = rgbCol[0];
-        img.data[o + 1] = rgbCol[1];
-        img.data[o + 2] = rgbCol[2];
-        img.data[o + 3] = Math.round(215 * fade);
+        const i0 = idxArr[base]; if (i0 >= 0) val += wArr[base] * vals[i0];
+        const i1 = idxArr[base + 1]; if (i1 >= 0) val += wArr[base + 1] * vals[i1];
+        const i2 = idxArr[base + 2]; if (i2 >= 0) val += wArr[base + 2] * vals[i2];
+        const i3 = idxArr[base + 3]; if (i3 >= 0) val += wArr[base + 3] * vals[i3];
+        let li = (val * invMax) | 0;
+        if (li < 0) li = 0; else if (li > 255) li = 255;
+        const lo3 = li * 3;
+        d[o] = lut[lo3]; d[o + 1] = lut[lo3 + 1]; d[o + 2] = lut[lo3 + 2]; d[o + 3] = a;
       }
-      octx.putImageData(img, 0, 0);
-      const ctx = this._canvas.getContext('2d');
-      ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this._off, 0, 0, this._canvas.width, this._canvas.height);
+      this._octx.putImageData(this._img, 0, 0);
+      this._ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+      this._ctx.imageSmoothingEnabled = true;
+      this._ctx.drawImage(this._off, 0, 0, this._canvas.width, this._canvas.height);
     },
   });
   const waveHeatmapLayer = new WaveHeatLayer();
 
   const DECISION_OVERLAYS = [
-    { key: 'waveheat', label: 'Wave Heatmap (Hs / Wave Energy)', sw: '#ec4899', layer: waveHeatmapLayer, cnt: null, note: 'Ocean-masked spatial IDW heatmap matching active view & hour' },
+    { key: 'waveheat', label: 'Wave Heatmap (Hs / Wave Energy)', sw: '#f97316', layer: waveHeatmapLayer, cnt: null, note: 'Ocean-masked spatial IDW heatmap matching active view & hour' },
     { key: 'lanes', label: 'Shipping Lanes & IMO TSS', sw: '#f97316', layer: shipLaneLayer, cnt: (DL.shipping_lanes || []).length, note: 'NOAA ENC fairways + IMO chokepoint TSS' },
     { key: 'indig', label: 'Indigenous & Tribal Lands (US/CA Coast)', sw: '#a855f7', layer: indigLayer, cnt: (DL.indigenous && DL.indigenous.points || []).length, note: 'Coastal First Nations, Inuit & Tribal lands (<=60 km)' },
     { key: 'mpas', label: 'Marine Protected Areas (Global WDPA/US/CA)', sw: '#ef4444', layer: mpaLayer, cnt: (DL.mpas || []).length, note: 'Red: No-Take/IUCN Ia-II · Yellow: Other MPA' },
@@ -1969,7 +2100,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       onEnter: () => { if (window.innerWidth <= 900) setTopCollapsed(false); },
       title: '1 · Map Views, Heatmap & Real vs. Virtual Markers',
       body: 'Maps open on <b>Esri Satellite</b> in <b>Wave Energy (kW/m)</b> mode. Switch anytime to <b>Sea state (H<sub>s</sub>)</b> or check <b>Heatmap</b> beside the tabs for an ocean-masked spatial field. Solid dots are <b>official ocean buoys</b>; dashed cyan rings are <b>AI-simulated Virtual Buoys</b> (click <i>Virtual Buoy</i> then anywhere offshore); white dots are tide gauges.',
-      opt: '<b>Optimal Wave Energy Band:</b> Bright magenta/orange offshore belts (~20–70 kW/m) mark prime commercial WEC regimes.<br><small style="color:var(--muted)">Decision-support tool only — always verify life-safety actions against official NWS/NOAA/ECCC/BOM warnings (click <i>Notice</i> anytime).</small>',
+      opt: '<b>Optimal Wave Energy Band:</b> Light yellow to orange/red offshore belts (~25–75 kW/m) mark prime commercial WEC regimes.<br><small style="color:var(--muted)">Decision-support tool only — always verify life-safety actions against official NWS/NOAA/ECCC/BOM warnings (click <i>Notice</i> anytime).</small>',
     },
     {
       target: '#layersBtn',
@@ -1990,7 +2121,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       onEnter: () => { collapseMobile(); },
       title: '4 · 72h Hourly vs. 10-Day (240h) Timeline',
       body: 'Press <b>▶</b> to animate waves worldwide, scrub any forecast hour from <b>T+1h</b> to <b>T+72h</b>, or click <b>10d</b> to unlock Day 4–10 (240h) offshore vessel mobilization.',
-      opt: '<b>How to Read Color Scale:</b> Wave energy scales from indigo (calm) → violet/pink (moderate 20–40 kW/m) → orange/gold (&ge;50–100+ kW/m).',
+      opt: '<b>How to Read Color Scale:</b> Both Wave Energy and Wave Height scale smoothly from blue (calm) → light yellow (moderate 30–55 kW/m / 2–4 m) → orange/red (&ge;70–100+ kW/m / 5–8+ m).',
     },
     {
       target: '#drawer',
