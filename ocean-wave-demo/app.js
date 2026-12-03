@@ -153,7 +153,22 @@
     return { lvl, r };
   }
 
-  // ---------- map
+  // ---------- map & continuous multi-world wrappers (-360, 0, +360)
+  const WORLD_OFFSETS = [-360, 0, 360];
+  const shiftPt = (p, off) => [p[0], p[1] + off];
+  const shiftPoly = (coords, off) => Array.isArray(coords[0]) && typeof coords[0][0] === 'number'
+    ? coords.map(p => shiftPt(p, off))
+    : coords.map(c => shiftPoly(c, off));
+  function shiftGeoCoords(coords, off) {
+    if (!Array.isArray(coords)) return coords;
+    if (typeof coords[0] === 'number') return [coords[0] + off, coords[1]];
+    return coords.map(c => shiftGeoCoords(c, off));
+  }
+  function shiftGeoJson(geom, off) {
+    if (!geom) return geom;
+    if (geom.type === 'GeometryCollection') return { type: 'GeometryCollection', geometries: (geom.geometries || []).map(g => shiftGeoJson(g, off)) };
+    return { type: geom.type, coordinates: shiftGeoCoords(geom.coordinates, off) };
+  }
   const map = L.map('map', { zoomControl: false, worldCopyJump: true, minZoom: 2 }).setView([22, -25], 2);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   // Basemap: Esri Satellite (default when online) + bundled offline Natural Earth coastlines fallback
@@ -180,7 +195,8 @@
   if (navigator.onLine !== false) esriSat.addTo(map);
   else offline.addTo(map);
   const isLight = () => document.documentElement.dataset.theme === 'light';
-  let mode = 'energy', hi = 0, selected = null, virtualMode = false, virtualPin = null;
+  let mode = 'energy', hi = 0, selected = null, virtualMode = false, virtualPins = [];
+  function clearVirtualPins() { virtualPins.forEach(p => map.removeLayer(p)); virtualPins = []; }
   const markers = {}, vMarkers = {}, gaugeMarkers = {};
   function applyTheme(t) {
     document.documentElement.dataset.theme = t;
@@ -200,80 +216,220 @@
   }
   try { applyFont(localStorage.getItem('wave_font') || 'md'); } catch (_) { applyFont('md'); }
   document.querySelectorAll('.fbtn[data-font]').forEach(b => { b.onclick = () => applyFont(b.dataset.font); });
-  // NWS & ECCC Tsunami / Coastal Flood / Marine Hazard Alert Polygons
+  // NWS & ECCC Tsunami / Coastal Flood / Marine Hazard Overlay Layer (polygons + station hazard rings)
   const alerts = DATA.alerts || [];
   const alertLayer = L.layerGroup();
+  const warnHaloLayer = L.layerGroup().addTo(alertLayer);
   const alertColor = (a) => /Tsunami Warning|Coastal Flood Warning|Storm Surge Warning|Hurricane/i.test(a.event) ? '#ef4444'
     : /Advisory|Warning/i.test(a.event) ? '#f97316' : '#facc15';
   alerts.forEach(a => {
     if (!a.geometry) return;
     const col = alertColor(a);
-    const layer = L.geoJSON(a.geometry, { style: { color: col, weight: 1.8, fillColor: col, fillOpacity: 0.22 } });
-    layer.bindPopup(`<div style="max-width:260px"><b>${a.agency || 'NWS'} · ${a.event}</b> (${a.severity || ''})<br><small>${a.area || ''}</small><p style="margin:6px 0 0;font-size:12px">${a.headline || ''}</p>${a.expires ? `<p style="margin:4px 0 0;font-size:11px;opacity:.75">Expires: ${fmtT(new Date(a.expires))}</p>` : ''}</div>`);
-    layer.addTo(alertLayer);
+    const pop = `<div style="max-width:260px"><b>${a.agency || 'NWS'} · ${a.event}</b> (${a.severity || ''})<br><small>${a.area || ''}</small><p style="margin:6px 0 0;font-size:12px">${a.headline || ''}</p>${a.expires ? `<p style="margin:4px 0 0;font-size:11px;opacity:.75">Expires: ${fmtT(new Date(a.expires))}</p>` : ''}</div>`;
+    WORLD_OFFSETS.forEach(off => {
+      const layer = L.geoJSON(shiftGeoJson(a.geometry, off), { style: { color: col, weight: 1.8, fillColor: col, fillOpacity: 0.22 } });
+      layer.bindPopup(pop);
+      layer.addTo(alertLayer);
+    });
   });
-  // Spatial, Political, Indigenous, Shipping, MPA & Cable Decision Layers
+  // Spatial, Political, Indigenous, Shipping, MPA & Cable Decision Layers (replicated across WORLD_OFFSETS)
   const DL = (window.BASEMAP && window.BASEMAP.decision_layers) || {};
   const ovR = L.canvas({ padding: 0.3 });
-  const shipLaneLayer = L.layerGroup((DL.shipping_lanes || []).map(it => {
+  const shipLaneLayer = L.layerGroup((DL.shipping_lanes || []).flatMap(it => {
     const col = it.k === 'lane' ? '#f97316' : '#facc15';
-    return L.polygon(it.p, { renderer: ovR, color: col, weight: 1.5, dashArray: it.k === 'lane' ? '5 3' : '2 3', fillColor: col, fillOpacity: it.k === 'lane' ? 0.14 : 0.08 })
-      .bindPopup(`<div style="max-width:250px"><b>${it.n}</b><br><small>${it.k === 'lane' ? 'Traffic Separation Scheme / Fairway' : 'Maritime Advisory / Speed Zone'} · ${it.src === 'IMO_TSS' ? 'IMO TSS' : 'NOAA ENC'}</small></div>`);
+    const pop = `<div style="max-width:250px"><b>${it.n}</b><br><small>${it.k === 'lane' ? 'Traffic Separation Scheme / Fairway' : 'Maritime Advisory / Speed Zone'} · ${it.src === 'IMO_TSS' ? 'IMO TSS' : 'NOAA ENC'}</small></div>`;
+    return WORLD_OFFSETS.map(off =>
+      L.polygon(shiftPoly(it.p, off), { renderer: ovR, color: col, weight: 1.5, dashArray: it.k === 'lane' ? '5 3' : '2 3', fillColor: col, fillOpacity: it.k === 'lane' ? 0.14 : 0.08 }).bindPopup(pop)
+    );
   }));
   const indigLayer = L.layerGroup([
-    ...((DL.indigenous && DL.indigenous.polys) || []).map(it =>
-      L.polygon(it.p, { renderer: ovR, color: '#a855f7', weight: 1.4, fillColor: '#a855f7', fillOpacity: 0.15 })
-        .bindPopup(`<div style="max-width:260px"><b>${it.n}</b> (${it.j})<br><small>Indigenous territory within 60 km of shoreline. Indigenous marine rights &amp; title extend offshore beyond land boundaries; early FPIC consultation is essential.</small></div>`)
-    ),
-    ...((DL.indigenous && DL.indigenous.points) || []).map(pt =>
-      L.circleMarker([pt[0], pt[1]], { renderer: ovR, radius: 3.5, weight: 1, color: '#c084fc', fillColor: '#a855f7', fillOpacity: 0.7 })
-        .bindPopup(`<div style="max-width:250px"><b>${pt[2]}</b> (${pt[3]})<br><small>Coastal Indigenous community/land boundary. Consultation required for adjacent marine energy or subsea cable siting.</small></div>`)
-    ),
+    ...((DL.indigenous && DL.indigenous.polys) || []).flatMap(it => {
+      const pop = `<div style="max-width:260px"><b>${it.n}</b> (${it.j})<br><small>Indigenous territory within 60 km of shoreline. Indigenous marine rights &amp; title extend offshore beyond land boundaries; early FPIC consultation is essential.</small></div>`;
+      return WORLD_OFFSETS.map(off =>
+        L.polygon(shiftPoly(it.p, off), { renderer: ovR, color: '#a855f7', weight: 1.4, fillColor: '#a855f7', fillOpacity: 0.15 }).bindPopup(pop)
+      );
+    }),
+    ...((DL.indigenous && DL.indigenous.points) || []).flatMap(pt => {
+      const pop = `<div style="max-width:250px"><b>${pt[2]}</b> (${pt[3]})<br><small>Coastal Indigenous community/land boundary. Consultation required for adjacent marine energy or subsea cable siting.</small></div>`;
+      return WORLD_OFFSETS.map(off =>
+        L.circleMarker([pt[0], pt[1] + off], { renderer: ovR, radius: 3.5, weight: 1, color: '#c084fc', fillColor: '#a855f7', fillOpacity: 0.7 }).bindPopup(pop)
+      );
+    }),
   ]);
-  const mpaLayer = L.layerGroup((DL.mpas || []).map(it => {
+  const mpaLayer = L.layerGroup((DL.mpas || []).flatMap(it => {
     const hard = it.lv === 'hard';
     const col = hard ? '#ef4444' : '#eab308';
-    return L.polygon(it.p, { renderer: ovR, color: col, weight: 1.3, fillColor: col, fillOpacity: hard ? 0.16 : 0.09 })
-      .bindPopup(`<div style="max-width:250px"><b>${it.n}</b><br><small>${hard ? 'Strict No-Take / IUCN Ia–II MPA (Hard Exclusion)' : 'Marine Protected Area / Sanctuary (Permitting Risk)'}</small></div>`);
+    const pop = `<div style="max-width:250px"><b>${it.n}</b><br><small>${hard ? 'Strict No-Take / IUCN Ia–II MPA (Hard Exclusion)' : 'Marine Protected Area / Sanctuary (Permitting Risk)'}</small></div>`;
+    return WORLD_OFFSETS.map(off =>
+      L.polygon(shiftPoly(it.p, off), { renderer: ovR, color: col, weight: 1.3, fillColor: col, fillOpacity: hard ? 0.16 : 0.09 }).bindPopup(pop)
+    );
   }));
-  const cableLayer = L.layerGroup((DL.cables || []).map(pts => {
+  const cableLayer = L.layerGroup((DL.cables || []).flatMap(pts => {
     const isPoly = pts.length >= 4 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1];
-    return isPoly
-      ? L.polygon(pts, { renderer: ovR, color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.08 })
-      : L.polyline(pts, { renderer: ovR, color: '#f59e0b', weight: 1.3, dashArray: '4 3', opacity: 0.85 })
-          .bindPopup('<small><b>Submarine Telecom / Power Cable</b><br>Charted route (NOAA + TeleGeography). Enforce anchor &amp; mooring exclusion buffer.</small>');
+    return WORLD_OFFSETS.map(off => {
+      const sh = shiftPoly(pts, off);
+      return isPoly
+        ? L.polygon(sh, { renderer: ovR, color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.08 })
+        : L.polyline(sh, { renderer: ovR, color: '#f59e0b', weight: 1.3, dashArray: '4 3', opacity: 0.85 })
+            .bindPopup('<small><b>Submarine Telecom / Power Cable</b><br>Charted route (NOAA + TeleGeography). Enforce anchor &amp; mooring exclusion buffer.</small>');
+    });
   }));
   const aisUrl = DL.ais_tile_url || 'https://coast.noaa.gov/arcgis/rest/services/MarineCadastre/AISVesselTransitCounts2025/MapServer/tile/{z}/{y}/{x}';
   const aisLayer = L.tileLayer(aisUrl, { attribution: 'NOAA/BOEM MarineCadastre AIS', maxZoom: 12, opacity: 0.80, className: 'ais-heat-tiles' });
 
+  // Spatial Ocean-Masked Wave Heatmap Overlay (syncs with Wave energy / Sea state mode & forecast lead hour)
+  function rampTuple(stops, x) {
+    if (x == null || isNaN(x)) return [71, 85, 105];
+    if (x <= stops[0][0]) return stops[0][1];
+    for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
+      const t = (x - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+      return stops[i - 1][1].map((c, k) => Math.round(c + (stops[i][1][k] - c) * t));
+    }
+    return stops[stops.length - 1][1];
+  }
+  const WaveHeatLayer = L.Layer.extend({
+    onAdd: function (m) {
+      this._map = m;
+      this._canvas = L.DomUtil.create('canvas', 'leaflet-layer wave-heatmap-canvas');
+      this._canvas.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;opacity:0.60;z-index:350;';
+      this._off = document.createElement('canvas');
+      this._cache = null;
+      this._gridKey = '';
+      m.getPanes().overlayPane.appendChild(this._canvas);
+      m.on('moveend zoomend viewreset resize', this._reset, this);
+      this._reset();
+    },
+    onRemove: function (m) {
+      m.off('moveend zoomend viewreset resize', this._reset, this);
+      if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+      this._canvas = null; this._cache = null; this._map = null;
+    },
+    _reset: function () {
+      if (!this._map || !this._canvas) return;
+      const sz = this._map.getSize();
+      const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+      L.DomUtil.setPosition(this._canvas, topLeft);
+      if (this._canvas.width !== sz.x || this._canvas.height !== sz.y) {
+        this._canvas.width = Math.max(1, sz.x);
+        this._canvas.height = Math.max(1, sz.y);
+      }
+      this._gridKey = '';
+      this.redraw();
+    },
+    _buildGrid: function () {
+      const m = this._map, sz = m.getSize();
+      const gw = Math.min(108, Math.max(48, Math.round(sz.x / 12)));
+      const gh = Math.min(64, Math.max(28, Math.round(sz.y / 12)));
+      const b = m.getBounds();
+      const key = `${gw}x${gh}|${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${b.getNorth().toFixed(2)},${b.getEast().toFixed(2)}`;
+      if (this._gridKey === key && this._cache) return;
+      const allSrc = Object.entries(stations).map(([id, s]) => ({ id, lat: s.lat, lon: s.lon, isV: false }))
+        .concat(virtualPoints.map((vp, idx) => ({ id: 'v:' + idx, lat: vp.lat, lon: vp.lon, isV: true })));
+      const cells = [];
+      for (let py = 0; py < gh; py++) {
+        const yPx = (py + 0.5) * sz.y / gh;
+        for (let px = 0; px < gw; px++) {
+          const xPx = (px + 0.5) * sz.x / gw;
+          const ll = m.containerPointToLatLng([xPx, yPx]);
+          const la = ll.lat, lo = wrapLon(ll.lng);
+          if (la < -76 || la > 78 || isOnLand(la, lo)) { cells.push(null); continue; }
+          const ranked = [];
+          for (let k = 0; k < allSrc.length; k++) {
+            const sp = allSrc[k];
+            const d = haversineKm(la, lo, sp.lat, sp.lon);
+            if (d <= 2200) {
+              const blocked = d < 650 && segmentCrossesLand(la, lo, sp.lat, sp.lon);
+              const w = (sp.isV ? 1.35 : 1.0) / Math.pow(Math.max(d, 12), 2.1) * (blocked ? 0.04 : 1.0);
+              ranked.push([w, sp.id, d]);
+            }
+          }
+          ranked.sort((a, b2) => b2[0] - a[0]);
+          const top = ranked.slice(0, 4);
+          if (!top.length) { cells.push(null); continue; }
+          const sumW = top.reduce((t, r) => t + r[0], 0);
+          cells.push({ top: top.map(r => [r[1], r[0] / sumW]), dMin: Math.min(...top.map(r => r[2])) });
+        }
+      }
+      this._cache = { gw, gh, cells };
+      this._gridKey = key;
+    },
+    redraw: function () {
+      if (!this._map || !this._canvas) return;
+      this._buildGrid();
+      const { gw, gh, cells } = this._cache;
+      this._off.width = gw; this._off.height = gh;
+      const octx = this._off.getContext('2d');
+      const img = octx.createImageData(gw, gh);
+      const stops = mode === 'sea' ? HS_STOPS : P_STOPS;
+      const curVals = {};
+      Object.keys(stations).forEach(id => { curVals[id] = value(id, hi); });
+      virtualPoints.forEach((_, idx) => { const vsid = 'v:' + idx; curVals[vsid] = value(vsid, hi); });
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        const o = i * 4;
+        if (!c) { img.data[o + 3] = 0; continue; }
+        let val = 0;
+        for (let k = 0; k < c.top.length; k++) val += c.top[k][1] * (curVals[c.top[k][0]] || 0);
+        const rgbCol = rampTuple(stops, val);
+        const fade = c.dMin > 1200 ? Math.max(0.25, 1 - (c.dMin - 1200) / 1100) : 1.0;
+        img.data[o] = rgbCol[0];
+        img.data[o + 1] = rgbCol[1];
+        img.data[o + 2] = rgbCol[2];
+        img.data[o + 3] = Math.round(215 * fade);
+      }
+      octx.putImageData(img, 0, 0);
+      const ctx = this._canvas.getContext('2d');
+      ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this._off, 0, 0, this._canvas.width, this._canvas.height);
+    },
+  });
+  const waveHeatmapLayer = new WaveHeatLayer();
+
   const DECISION_OVERLAYS = [
+    { key: 'waveheat', label: 'Wave Heatmap (Hs / Wave Energy)', sw: '#ec4899', layer: waveHeatmapLayer, cnt: null, note: 'Ocean-masked spatial IDW heatmap matching active view & hour' },
     { key: 'lanes', label: 'Shipping Lanes & IMO TSS', sw: '#f97316', layer: shipLaneLayer, cnt: (DL.shipping_lanes || []).length, note: 'NOAA ENC fairways + IMO chokepoint TSS' },
     { key: 'indig', label: 'Indigenous & Tribal Lands (US/CA Coast)', sw: '#a855f7', layer: indigLayer, cnt: (DL.indigenous && DL.indigenous.points || []).length, note: 'Coastal First Nations, Inuit & Tribal lands (<=60 km)' },
     { key: 'mpas', label: 'Marine Protected Areas (Global WDPA/US/CA)', sw: '#ef4444', layer: mpaLayer, cnt: (DL.mpas || []).length, note: 'Red: No-Take/IUCN Ia-II · Yellow: Other MPA' },
     { key: 'cables', label: 'Submarine Cables (Global)', sw: '#f59e0b', layer: cableLayer, cnt: (DL.cables || []).length, note: 'NOAA + TeleGeography telecom & power cables' },
     { key: 'ais', label: 'AIS Vessel Traffic Heatmap (US Online)', sw: '#ff5e3a', layer: aisLayer, cnt: null, note: 'MarineCadastre AIS 2025 tiles (high-contrast amber/coral)' },
-    { key: 'alerts', label: 'NWS & ECCC Hazard Polygons', sw: '#fb923c', layer: alertLayer, cnt: alerts.length, note: 'Active live marine/flood/tsunami polygons' },
+    { key: 'alerts', label: 'Coastal Warnings & NWS/ECCC Hazards', sw: '#fb923c', layer: alertLayer, cnt: alerts.length, note: 'Hazard alert polygons + elevated station/flood warning rings' },
   ];
   L.control.layers(
     { 'Esri Satellite (online)': esriSat, 'Esri Ocean (bathymetry, online)': esriOcean, 'Offline coastlines': offline },
     {
+      'Wave Heatmap Overlay': waveHeatmapLayer,
       'Shipping Lanes & IMO TSS': shipLaneLayer,
       'Indigenous Territories (US/CA Coast)': indigLayer,
       'Marine Protected Areas (Global)': mpaLayer,
       'Submarine Cables (Global)': cableLayer,
       'AIS Vessel Traffic (US Online)': aisLayer,
-      'NWS & ECCC Hazard Alerts': alertLayer,
+      'Coastal Warnings & Hazard Alerts': alertLayer,
     },
     { position: 'bottomright', collapsed: true }
   ).addTo(map);
   map.on('baselayerchange', () => { if (Object.keys(markers).length) refresh(); });
   map.attributionControl.addAttribution('Coastlines: Natural Earth · Constraints: NOAA, WDPA, NRCan/US Census, TeleGeography');
 
+  function syncHeatmapControl() {
+    const on = map.hasLayer(waveHeatmapLayer);
+    if ($('heatToggleChk')) $('heatToggleChk').checked = on;
+    if ($('heatToggleWrap')) $('heatToggleWrap').classList.toggle('active', on);
+  }
+  if ($('heatToggleChk')) {
+    $('heatToggleChk').onchange = () => {
+      if ($('heatToggleChk').checked) waveHeatmapLayer.addTo(map);
+      else if (map.hasLayer(waveHeatmapLayer)) map.removeLayer(waveHeatmapLayer);
+      syncLayersPop();
+    };
+  }
   function syncLayersPop() {
+    syncHeatmapControl();
     const pop = $('layersPop');
-    if (!pop) return;
     const anyOn = DECISION_OVERLAYS.some(o => map.hasLayer(o.layer));
     if ($('layersBtn')) $('layersBtn').classList.toggle('active', anyOn);
+    if ($('alertBadge')) $('alertBadge').classList.toggle('active', map.hasLayer(alertLayer));
+    if (!pop) return;
     pop.innerHTML = `<h4><span>Marine Spatial, Political &amp; Permitting Layers</span><button class="close" id="layersClose" type="button" style="position:static;font-size:1.3rem" aria-label="Close">×</button></h4>`
       + DECISION_OVERLAYS.map(o => `<label class="layer-row"><input type="checkbox" data-ov="${o.key}"${map.hasLayer(o.layer) ? ' checked' : ''}><span class="layer-sw" style="background:${o.sw}"></span><span><b>${o.label}</b>${o.cnt != null ? ` <small style="opacity:.7">(${o.cnt})</small>` : ''}<br><small style="color:var(--muted)">${o.note}</small></span></label>`).join('')
       + `<div class="exp-row" style="margin-top:8px"><button class="exp-btn" id="layersPackBtn" type="button">Show All Spatial Layers</button><button class="exp-btn" id="layersClearBtn" type="button">Hide Overlays</button></div>`
@@ -301,7 +457,12 @@
     if (!pop) return;
     if (pop.hidden) { syncLayersPop(); pop.hidden = false; } else { pop.hidden = true; }
   };
-  map.on('overlayadd overlayremove', () => { if ($('layersPop') && !$('layersPop').hidden) syncLayersPop(); else if ($('layersBtn')) $('layersBtn').classList.toggle('active', DECISION_OVERLAYS.some(o => map.hasLayer(o.layer))); });
+  map.on('overlayadd overlayremove', () => {
+    syncHeatmapControl();
+    if ($('alertBadge')) $('alertBadge').classList.toggle('active', map.hasLayer(alertLayer));
+    if ($('layersPop') && !$('layersPop').hidden) syncLayersPop();
+    else if ($('layersBtn')) $('layersBtn').classList.toggle('active', DECISION_OVERLAYS.some(o => map.hasLayer(o.layer)));
+  });
 
   // Precompute land polygon bounding boxes for instant click/hash land rejection
   const landBoxes = [];
@@ -343,19 +504,114 @@
     }
     return false;
   }
+  function wrapLon(lon) { return ((((+lon + 180) % 360) + 360) % 360) - 180; }
+  function shortestDlon(lon1, lon2) { return ((((+lon2 - +lon1 + 540) % 360) + 360) % 360) - 180; }
+  function isCanalZoneJS(lat, lon) {
+    const lo = wrapLon(lon);
+    return (lat >= 8.2 && lat <= 9.7 && lo >= -80.3 && lo <= -79.2) || (lat >= 29.7 && lat <= 31.6 && lo >= 32.0 && lo <= 32.9);
+  }
+  function segmentCrossesLand(lat1, lon1, lat2, lon2) {
+    const dKm = haversineKm(lat1, lon1, lat2, lon2);
+    if (dKm <= 4) return false;
+    if (dKm > 6200) return true;
+    const dlon = shortestDlon(lon1, lon2);
+    const n = Math.min(260, Math.max(4, Math.ceil(dKm / 12)));
+    const buf = Math.min(0.24, 5.5 / Math.max(dKm, 0.1));
+    for (let i = 0; i <= n; i++) {
+      const t = buf + (1 - 2 * buf) * (i / n);
+      const la = lat1 + t * (lat2 - lat1);
+      const lo = wrapLon(lon1 + t * dlon);
+      if (isOnLand(la, lo) && !isCanalZoneJS(la, lo)) return true;
+    }
+    return false;
+  }
+  function clientFetchProfile(lat, lon) {
+    const cosL = Math.max(0.2, Math.cos(lat * Math.PI / 180));
+    const maxKm = 320, steps = [8, 16, 28, 45, 70, 105, 150, 210, 270, 320];
+    const fetches = [];
+    let openSectors = 0;
+    for (let k = 0; k < 16; k++) {
+      const th = k * 22.5 * Math.PI / 180;
+      const dLat = Math.cos(th) / 111.12;
+      const dLon = Math.sin(th) / (111.12 * cosL);
+      let hitKm = maxKm;
+      for (let s = 0; s < steps.length; s++) {
+        const km = steps[s];
+        if (isOnLand(lat + km * dLat, wrapLon(lon + km * dLon))) { hitKm = km; break; }
+      }
+      if (hitKm >= maxKm) openSectors++;
+      fetches.push(hitKm);
+    }
+    fetches.sort((a, b) => a - b);
+    const meanFetchKm = fetches.reduce((a, b) => a + b, 0) / fetches.length;
+    return { openSectors, meanFetchKm, medFetchKm: fetches[Math.floor(fetches.length / 2)] };
+  }
+  function applyClientShelterPhysics(lat, lon, obj) {
+    const prof = clientFetchProfile(lat, lon);
+    if (prof.openSectors > 4 && prof.meanFetchKm >= 220) {
+      obj.shelter_physics = { active: false, open_sectors: prof.openSectors, mean_fetch_km: +prof.meanFetchKm.toFixed(1), atten: 1.0 };
+      return obj;
+    }
+    const openFrac = prof.openSectors / 16.0;
+    const fKm = Math.max(6, prof.meanFetchKm);
+    const swellPass = Math.min(1.0, Math.pow(Math.max(0.06, openFrac), 0.72) * (0.28 + 0.72 * Math.min(1.0, fKm / 180)));
+    const scaleArr = (arr, teArr, isHmax) => !Array.isArray(arr) ? arr : arr.map((v, i) => {
+      if (v == null || isNaN(v)) return v;
+      const wMs = Math.max(3.0, Math.min(18.0, (obj.wspd && obj.wspd[i]) || 6.5));
+      const fM = fKm * 1000.0;
+      const fDim = 9.81 * fM / (wMs * wMs);
+      const hsLim = (wMs * wMs / 9.81) * Math.min(0.283, 0.0016 * Math.pow(fDim, 0.5)) * (isHmax ? 1.8 : 1.0);
+      const out = Math.sqrt(Math.pow(v * swellPass, 2) + hsLim * hsLim);
+      return +Math.min(v, Math.max(0.05, out)).toFixed(2);
+    });
+    const hsNew = [0, 1, 2].map(q => scaleArr(obj.hs?.[q], obj.te, false));
+    const hsMid = hsNew[1] || obj.hs[1];
+    const ratio = hsMid.map((v, i) => Math.min(1.0, v / Math.max(0.05, obj.hs?.[1]?.[i] || 1.0)));
+    const avgAtten = ratio.reduce((a, b) => a + b, 0) / Math.max(1, ratio.length);
+    const teNew = (obj.te || []).map((t, i) => {
+      if (t == null) return t;
+      const wMs = Math.max(3.0, Math.min(18.0, (obj.wspd && obj.wspd[i]) || 6.5));
+      const fDim = 9.81 * fKm * 1000.0 / (wMs * wMs);
+      const tpLoc = Math.max(2.6, (wMs / 9.81) * Math.min(8.13, 0.286 * Math.pow(fDim, 0.333)) * 0.90);
+      const eSw = Math.pow((obj.hs?.[1]?.[i] || 0.2) * swellPass, 2);
+      const eTot = Math.max(1e-4, Math.pow(hsMid[i] || 0.2, 2));
+      const wSw = Math.min(1.0, eSw / eTot);
+      return +Math.max(2.6, Math.min(t, wSw * t + (1 - wSw) * tpLoc)).toFixed(2);
+    });
+    const pNew = [0, 1, 2].map(q => (hsNew[q] || []).map((h, i) => h == null ? null : +(0.4906 * h * h * (teNew[i] || 6.0)).toFixed(1)));
+    const hmNew = obj.hmax ? [0, 1].map(q => scaleArr(obj.hmax[q], obj.te, true)) : obj.hmax;
+    const extHsNew = obj.ext_hs ? [0, 1, 2].map(q => scaleArr(obj.ext_hs[q], obj.ext_te, false)) : obj.ext_hs;
+    const extTeNew = obj.ext_te ? obj.ext_te.map(t => t == null ? null : +Math.max(2.8, t * (0.45 + 0.55 * avgAtten)).toFixed(2)) : obj.ext_te;
+    const extPNew = extHsNew ? [0, 1, 2].map(q => (extHsNew[q] || []).map((h, i) => h == null ? null : +(0.4906 * h * h * (extTeNew?.[i] || 6.0)).toFixed(1))) : obj.ext_P;
+    Object.assign(obj, {
+      hs: hsNew, P: pNew, te: teNew, hmax: hmNew,
+      ext_hs: extHsNew, ext_te: extTeNew, ext_P: extPNew,
+      hs_p95: +((obj.hs_p95 || 2.5) * avgAtten).toFixed(2),
+      hs_p99: +((obj.hs_p99 || 3.5) * avgAtten).toFixed(2),
+      P_mean: +((obj.P_mean || 15) * avgAtten * avgAtten).toFixed(1),
+      shelter_physics: { active: true, open_sectors: prof.openSectors, mean_fetch_km: +prof.meanFetchKm.toFixed(1), atten: +avgAtten.toFixed(3) },
+    });
+    return obj;
+  }
   Object.entries(stations).forEach(([sid, s]) => {
-    const mk = L.circleMarker([s.lat, s.lon], { radius: 9, weight: 2, color: '#0b1220', fillOpacity: 0.95 }).addTo(map);
-    mk.on('click', () => openDrawer(sid));
-    mk.bindTooltip('', { className: 'stn-tip', direction: 'top', offset: [0, -8] });
-    markers[sid] = mk;
+    const lo0 = wrapLon(s.lon);
+    markers[sid] = WORLD_OFFSETS.map(off => {
+      const mk = L.circleMarker([s.lat, lo0 + off], { radius: 9, weight: 2, color: '#0b1220', fillOpacity: 0.95 }).addTo(map);
+      mk.on('click', () => openDrawer(sid));
+      mk.bindTooltip('', { className: 'stn-tip', direction: 'top', offset: [0, -8] });
+      return mk;
+    });
   });
   virtualPoints.forEach((vp, idx) => {
     const vsid = 'v:' + idx;
     virtualStations[vsid] = Object.assign({ isVirtual: true, use: 'mre', obs_available: false }, vp);
-    const vm = L.circleMarker([vp.lat, vp.lon], { radius: 6, weight: 2, color: '#38bdf8', dashArray: '3 2', fillOpacity: 0.92 }).addTo(map);
-    vm.on('click', (ev) => { L.DomEvent.stopPropagation(ev); openDrawer(vsid); });
-    vm.bindTooltip('', { className: 'stn-tip', direction: 'top', offset: [0, -6] });
-    vMarkers[vsid] = vm;
+    const lo0 = wrapLon(vp.lon);
+    vMarkers[vsid] = WORLD_OFFSETS.map(off => {
+      const vm = L.circleMarker([vp.lat, lo0 + off], { radius: 6, weight: 2, color: '#38bdf8', dashArray: '3 2', fillOpacity: 0.92 }).addTo(map);
+      vm.on('click', (ev) => { L.DomEvent.stopPropagation(ev); openDrawer(vsid); });
+      vm.bindTooltip('', { className: 'stn-tip', direction: 'top', offset: [0, -6] });
+      return vm;
+    });
   });
   const GAUGE_AGENCY_LABELS = {
     NO_KART: 'Kartverket (Norway)',
@@ -369,20 +625,23 @@
   };
   const gaugeAgencyName = (g) => GAUGE_AGENCY_LABELS[g && g.agency] || (g && g.agency) || 'NOAA CO-OPS';
   Object.entries(gauges).forEach(([gid, g]) => {
-    const cm = L.circleMarker([g.lat, g.lon], { radius: 4, weight: 1, color: '#0b1220', fillColor: '#e2e8f0', fillOpacity: .9 }).addTo(map);
-    cm.bindTooltip(`<b>${g.name}</b><br>tide gauge (${gaugeAgencyName(g)})`, { className: 'stn-tip', direction: 'top' });
-    cm.on('click', () => openDrawer(stations[g.buoy] ? g.buoy : 'g:' + gid));
-    gaugeMarkers[gid] = cm;
+    const lo0 = wrapLon(g.lon);
+    const tip = `<b>${g.name}</b><br>tide gauge (${gaugeAgencyName(g)})`;
+    gaugeMarkers[gid] = WORLD_OFFSETS.map(off => {
+      const cm = L.circleMarker([g.lat, lo0 + off], { radius: 4, weight: 1, color: '#0b1220', fillColor: '#e2e8f0', fillOpacity: .9 }).addTo(map);
+      cm.bindTooltip(tip, { className: 'stn-tip', direction: 'top' });
+      cm.on('click', () => openDrawer(stations[g.buoy] ? g.buoy : 'g:' + gid));
+      return cm;
+    });
   });
 
   function value(sid, i) {
     const s = getStation(sid);
     if (!s) return 0;
     if (mode === 'sea') return stVal(s, 'hs', 1, i) ?? 0;
-    if (mode === 'energy') return stVal(s, 'P', 1, i) ?? 0;
-    return warnAt(sid, i).lvl;
+    return stVal(s, 'P', 1, i) ?? 0;
   }
-  function color(v) { return mode === 'sea' ? ramp(HS_STOPS, v) : mode === 'energy' ? ramp(P_STOPS, v) : LVL[v].c; }
+  function color(v) { return mode === 'sea' ? ramp(HS_STOPS, v) : ramp(P_STOPS, v); }
   function refresh() {
     const onSat = map.hasLayer(esriSat);
     const borderCol = (onSat || isLight()) ? 'rgba(248,250,252,0.88)' : '#0b1220';
@@ -390,44 +649,60 @@
     const hArr = activeH();
     if (hi >= hArr.length) hi = hArr.length - 1;
     const curLead = hArr[hi] || 1;
-    Object.entries(markers).forEach(([sid, mk]) => {
+    warnHaloLayer.clearLayers();
+    const showHalos = map.hasLayer(alertLayer);
+    Object.entries(markers).forEach(([sid, mks]) => {
       const s = stations[sid], v = value(sid, hi);
       const q10 = stVal(s, 'hs', 0, hi), q90 = stVal(s, 'hs', 2, hi);
-      mk.setStyle({ fillColor: color(v), radius: mode === 'warn' ? 7 + 3 * v : 9, color: sid === selected ? selCol : borderCol });
       const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${q10 != null ? q10.toFixed(1) : '–'}–${q90 != null ? q90.toFixed(1) : '–'})`
-        : mode === 'energy' ? `${v.toFixed(1)} kW/m` : LVL[v].t;
-      mk.setTooltipContent(`<b>${s.name}</b><br>${txt}`);
+        : `${v.toFixed(1)} kW/m`;
+      const st = { fillColor: color(v), radius: 9, color: sid === selected ? selCol : borderCol };
+      const tip = `<b>${s.name}</b><br>${txt}`;
+      mks.forEach(mk => { mk.setStyle(st); mk.setTooltipContent(tip); });
+      if (showHalos) {
+        const w = warnAt(sid, hi);
+        if (w.lvl > 0) {
+          const lo0 = wrapLon(s.lon);
+          WORLD_OFFSETS.forEach(off => {
+            L.circleMarker([s.lat, lo0 + off], { interactive: false, radius: 12 + 3 * w.lvl, weight: 2.5, color: LVL[w.lvl].c, fill: false, opacity: 0.9 }).addTo(warnHaloLayer);
+          });
+        }
+      }
     });
-    Object.entries(vMarkers).forEach(([vsid, vm]) => {
+    Object.entries(vMarkers).forEach(([vsid, vms]) => {
       const s = virtualStations[vsid], v = value(vsid, hi);
       const q10 = stVal(s, 'hs', 0, hi), q90 = stVal(s, 'hs', 2, hi);
-      vm.setStyle({ fillColor: color(v), radius: vsid === selected ? 8 : 6, color: vsid === selected ? selCol : '#38bdf8' });
       const txt = mode === 'sea' ? `Hs ${v.toFixed(2)} m  (${q10 != null ? q10.toFixed(1) : '–'}–${q90 != null ? q90.toFixed(1) : '–'})`
-        : mode === 'energy' ? `${v.toFixed(1)} kW/m` : LVL[v].t;
-      vm.setTooltipContent(`<b>${s.name}</b> · Virtual Buoy (AI-Simulated)<br>${txt}`);
+        : `${v.toFixed(1)} kW/m`;
+      const st = { fillColor: color(v), radius: vsid === selected ? 8 : 6, color: vsid === selected ? selCol : '#38bdf8' };
+      const tip = `<b>${s.name}</b> · Virtual Buoy (AI-Simulated)<br>${txt}`;
+      vms.forEach(vm => { vm.setStyle(st); vm.setTooltipContent(tip); });
     });
     const s0 = stations[Object.keys(stations)[0]];
-    const isMob = window.innerWidth <= 768;
+    const isMob = window.innerWidth <= 900;
     $('lead').textContent = `T+${curLead} h` + (curLead > 72 ? (isMob ? ` (D${Math.ceil(curLead / 24)})` : ` (Day ${Math.ceil(curLead / 24)})`) : '');
-    $('valid').textContent = isMob ? fmtT(addH(DATA.issued || s0.t0, curLead)).slice(0, 12) + 'Z' : fmtT(addH(DATA.issued || s0.t0, curLead));
+    $('valid').textContent = isMob ? fmtT(addH(DATA.issued || s0.t0, curLead)).slice(0, 11) + 'Z' : fmtT(addH(DATA.issued || s0.t0, curLead));
     if ($('sliderTicks')) {
       $('sliderTicks').innerHTML = hzMode === '240'
         ? '<span>T+1h</span><span>Day 3</span><span>Day 6</span><span>Day 10</span>'
         : '<span>T+1h</span><span>+24h</span><span>+48h</span><span>+72h</span>';
     }
     legend();
-    Object.entries(gaugeMarkers).forEach(([gid, cm]) => {
-      const f = floodAt(gid, hi).lvl;
-      cm.setStyle(mode === 'warn' ? { fillColor: LVL[f].c, color: borderCol, radius: 4 + 2 * f } : { fillColor: isLight() ? '#334155' : '#e2e8f0', color: borderCol, radius: 4 });
+    Object.entries(gaugeMarkers).forEach(([gid, cms]) => {
+      const g = gauges[gid], f = floodAt(gid, hi).lvl;
+      const st = (showHalos && f > 0)
+        ? { fillColor: LVL[f].c, color: borderCol, radius: 4 + 2 * f }
+        : { fillColor: isLight() ? '#334155' : '#e2e8f0', color: borderCol, radius: 4 };
+      cms.forEach(cm => cm.setStyle(st));
     });
+    if (map.hasLayer(waveHeatmapLayer)) waveHeatmapLayer.redraw();
     if (selected) (selected.startsWith('g:') ? renderGauge(selected.slice(2)) : renderDetail(selected));
   }
   function legend() {
     const lt = $('legend-title'), lb = $('legend-bar'), tk = $('legend-ticks');
     const grad = (st, max) => 'linear-gradient(90deg,' + st.map(([v, c]) => `${rgb(c)} ${(v / max * 100).toFixed(0)}%`).join(',') + ')';
     if (mode === 'sea') { lt.textContent = 'Significant wave height Hs (m, median)'; lb.style.background = grad(HS_STOPS, 8); tk.innerHTML = '<span>0</span><span>2</span><span>4</span><span>6</span><span>8+</span>'; }
-    else if (mode === 'energy') { lt.textContent = 'Wave power (kW per m of crest, median)'; lb.style.background = grad(P_STOPS, 100); tk.innerHTML = '<span>0</span><span>25</span><span>50</span><span>75</span><span>100+</span>'; }
-    else { lt.textContent = 'Warning level (waves + total water level)'; lb.style.background = `linear-gradient(90deg,${LVL.map((l, i) => `${l.c} ${i * 25}%, ${l.c} ${(i + 1) * 25}%`).join(',')})`; tk.innerHTML = LVL.map(l => `<span>${l.t}</span>`).join(''); }
+    else { lt.textContent = 'Wave power (kW per m of crest, median)'; lb.style.background = grad(P_STOPS, 100); tk.innerHTML = '<span>0</span><span>25</span><span>50</span><span>75</span><span>100+</span>'; }
   }
 
   // ---------- header
@@ -436,17 +711,16 @@
     + `issued ${fmtT(issued)} · ${Object.keys(stations).length} buoys · ${Object.keys(gauges).length} tide gauges`
     + (virtualPoints.length ? ` · ${virtualPoints.length} virtual sites` : '');
   document.querySelectorAll('.mode').forEach(b => b.onclick = () => {
-    document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x === b)); mode = b.dataset.mode;
-    if (mode === 'warn' && alerts.length && !map.hasLayer(alertLayer)) alertLayer.addTo(map);
+    document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x === b));
+    mode = b.dataset.mode === 'sea' ? 'sea' : 'energy';
     refresh();
   });
   if ($('alertBadge') && alerts.length) {
     $('alertBadge').hidden = false;
     $('alertBadge').textContent = `⚠ ${alerts.length} Hazard Alert${alerts.length > 1 ? 's' : ''}`;
     $('alertBadge').onclick = () => {
-      alertLayer.addTo(map);
-      document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x.dataset.mode === 'warn'));
-      mode = 'warn'; refresh();
+      if (map.hasLayer(alertLayer)) map.removeLayer(alertLayer); else alertLayer.addTo(map);
+      syncLayersPop(); refresh();
     };
   }
   const scLive = DATA.benchmark && DATA.benchmark.live_scorecard;
@@ -690,12 +964,12 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     }
   }
   function collapseMobile() {
-    if (window.innerWidth <= 768) setTopCollapsed(true);
+    if (window.innerWidth <= 900) setTopCollapsed(true);
   }
   if ($('panelToggleBtn')) $('panelToggleBtn').onclick = () => {
     setTopCollapsed(!$('topPanel')?.classList.contains('collapsed'));
   };
-  if (window.innerWidth <= 768) setTopCollapsed(true);
+  if (window.innerWidth <= 900) setTopCollapsed(true);
 
   document.querySelectorAll('#regionBar .rbtn[data-region]').forEach(b => {
     b.onclick = () => {
@@ -755,7 +1029,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   $('close').onclick = () => {
     $('drawer').hidden = true; document.body.classList.remove('drawer-open');
     selected = null;
-    if (virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
+    clearVirtualPins();
     refresh();
   };
 
@@ -911,13 +1185,16 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   function openDrawer(sid) {
     selected = sid;
     collapseMobile();
-    if (sid !== 'v:custom' && virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
+    if (sid !== 'v:custom') clearVirtualPins();
     $('drawer').hidden = false; document.body.classList.add('drawer-open'); refresh();
   }
   function blendStations(lat, lon) {
-    const ranked = Object.entries(stations).map(([id, s]) => ({ id, s, d: haversineKm(lat, lon, s.lat, s.lon) }))
-      .sort((a, b) => a.d - b.d).slice(0, 3);
-    const rawW = ranked.map(r => 1 / Math.pow(Math.max(r.d, 5), 1.5));
+    const ranked = Object.entries(stations).map(([id, s]) => {
+      const d = haversineKm(lat, lon, s.lat, s.lon);
+      const blocked = d < 650 && segmentCrossesLand(lat, lon, s.lat, s.lon);
+      return { id, s, d, blocked, effD: d * (blocked ? 3.5 : 1.0) };
+    }).sort((a, b) => a.effD - b.effD).slice(0, 3);
+    const rawW = ranked.map(r => (r.blocked ? 0.02 : 1.0) / Math.pow(Math.max(r.d, 5), 1.5));
     const sumW = rawW.reduce((a, b) => a + b, 0);
     const w = rawW.map(v => v / sumW);
     const wSum = (getter, len, dec = 2) => Array.from({ length: len }, (_, i) => {
@@ -956,7 +1233,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   }
   async function openVirtualAt(lat, lon, customLabel) {
     if (isOnLand(lat, lon)) {
-      if (virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
+      clearVirtualPins();
       L.popup({ closeButton: true, maxWidth: 260 })
         .setLatLng([lat, lon])
         .setContent(`<b>Land location (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)</b><br>Wave forecasts apply to offshore ocean water only. Click an offshore point.`)
@@ -970,14 +1247,15 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       openDrawer('v:' + bestVp);
       return;
     }
-    if (virtualPin) map.removeLayer(virtualPin);
-    virtualPin = L.circleMarker([lat, lon], { radius: 8, weight: 2.5, color: '#ffffff', fillColor: '#38bdf8', dashArray: '3 2', fillOpacity: 0.95 }).addTo(map);
+    clearVirtualPins();
+    const wLo = wrapLon(lon);
+    virtualPins = WORLD_OFFSETS.map(off => L.circleMarker([lat, wLo + off], { radius: 8, weight: 2.5, color: '#ffffff', fillColor: '#38bdf8', dashArray: '3 2', fillOpacity: 0.95 }).addTo(map));
     const idw = blendStations(lat, lon);
     const refNames = idw.ranked.map(r => `${r.id} (${r.d.toFixed(0)} km)`).join(', ');
     const baseT0 = idw.ranked[0].s.t0;
-    const baseV = {
-      name: customLabel || `Virtual Buoy (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`,
-      lat, lon, t0: baseT0, isVirtual: true, use: 'mre', obs_available: false,
+    const baseV = applyClientShelterPhysics(lat, lon, {
+      name: customLabel || `Virtual Buoy (${lat.toFixed(2)}°, ${wLo.toFixed(2)}°)`,
+      lat, lon: wLo, t0: baseT0, isVirtual: true, use: 'mre', obs_available: false,
       fc_model: (isReplay ? 'Offline IDW blend: ' : 'IDW blend: ') + refNames,
       hs: idw.hs, P: idw.P, te: idw.te, raw_hs: idw.raw_hs, wspd: idw.wspd,
       dir: idw.dir, hs_sw: idw.hs_sw, tp_sw: idw.tp_sw, dir_sw: idw.dir_sw,
@@ -985,17 +1263,20 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       hmax: idw.hmax, steepness: idw.steepness, curr_ms: idw.curr_ms, curr_dir: idw.curr_dir, curr_steep: idw.curr_steep,
       ext_hs: idw.ext_hs, ext_te: idw.ext_te, ext_P: idw.ext_P, ext_wspd: idw.ext_wspd, ext_hmax: idw.ext_hmax,
       hs_p95: idw.hs_p95, hs_p99: idw.hs_p99, P_mean: idw.P_mean,
-    };
+    });
+    if (baseV.shelter_physics && baseV.shelter_physics.active) {
+      baseV.fc_model += ` · Sheltered Fetch (×${baseV.shelter_physics.atten}, ${baseV.shelter_physics.open_sectors}/16 open)`;
+    }
     virtualStations['v:custom'] = baseV;
     openDrawer('v:custom');
     await apiReady;
     if (!isReplay && apiCfg.live && apiCfg.url && navigator.onLine !== false) {
       try {
         const hdrs = apiCfg.key ? { 'X-API-Key': apiCfg.key } : {};
-        const rApi = await fetch(`${apiCfg.url}/v1/forecast?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&live=1`, { headers: hdrs });
+        const rApi = await fetch(`${apiCfg.url}/v1/forecast?lat=${lat.toFixed(4)}&lon=${wLo.toFixed(4)}&live=1`, { headers: hdrs });
         if (rApi.status === 422) {
           const ej = await rApi.json().catch(() => ({}));
-          if (virtualPin) { map.removeLayer(virtualPin); virtualPin = null; }
+          clearVirtualPins();
           $('drawer').hidden = true; document.body.classList.remove('drawer-open'); selected = null; refresh();
           L.popup({ closeButton: true, maxWidth: 260 }).setLatLng([lat, lon]).setContent(`<b>Land location (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)</b><br>${ej.error || 'Ocean forecasts apply offshore only.'}`).openOn(map);
           return;
@@ -1014,7 +1295,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     }
     if (!isReplay && navigator.onLine !== false) {
       try {
-        const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=wave_height,wave_period&forecast_days=4&timezone=GMT&format=csv`;
+        const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(4)}&longitude=${wLo.toFixed(4)}&hourly=wave_height,wave_period&forecast_days=4&timezone=GMT&format=csv`;
         const resp = await fetch(url);
         if (!resp.ok) return;
         const txt = await resp.text();
@@ -1048,10 +1329,14 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
             P[1].push(+(0.4906 * q50 * q50 * oTe[i]).toFixed(1));
             P[2].push(+(0.4906 * q90 * q90 * oTe[i]).toFixed(1));
           }
-          virtualStations['v:custom'] = Object.assign({}, baseV, {
+          const omObj = applyClientShelterPhysics(lat, lon, Object.assign({}, baseV, {
             fc_model: farRef ? 'Live Open-Meteo Marine (uncalibrated open-ocean fallback)' : `Live Open-Meteo Marine + IDW calibration (${refNames})`,
             hs, P, te: oTe.map(v => +v.toFixed(2)), raw_hs: oHs.map(v => +v.toFixed(2)),
-          });
+          }));
+          if (omObj.shelter_physics && omObj.shelter_physics.active) {
+            omObj.fc_model += ` · Sheltered Fetch (×${omObj.shelter_physics.atten}, ${omObj.shelter_physics.open_sectors}/16 open)`;
+          }
+          virtualStations['v:custom'] = omObj;
           if (selected === 'v:custom') refresh();
         }
       } catch (_) { /* retain offline IDW fallback cleanly */ }
@@ -1162,7 +1447,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     const leadNow = hArrNow[Math.min(hi, hArrNow.length - 1)] || 1;
     const isPinned = watchlist.some(x => x.id === sid);
     let html = `<div class="d-head"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h2>${s.name}</h2><button class="exp-btn" id="pinStnBtn" type="button" style="white-space:nowrap;flex:none">${isPinned ? '★ Pinned' : '☆ Pin'}</button></div><div class="meta">${titleMeta}</div>
-      <div class="chips">${s.isVirtual ? '<span class="chip" style="border-color:rgba(56,189,248,.4);color:#38bdf8">Virtual Buoy (AI-Simulated · No Physical Sensor)</span>' : (s.use || '').split('_').filter(Boolean).map(u => `<span class="chip">${{ mre: 'Wave energy site', municipal: 'Municipal', offshore: 'Offshore ref' }[u] || u}</span>`).join('')}${!s.isVirtual && s.obs_available ? '<span class="chip" style="border-color:rgba(52,211,153,.35);color:#34d399">✓ Live Physical Sensor</span>' : ''}${tierChip}${s.fc_model ? `<span class="chip">${s.fc_model}</span>` : ''}${gids.map(x => `<span class="chip">${gaugeAgencyName(gauges[x])} tide gauge ${gauges[x].name}</span>`).join('')}${!s.isVirtual && s.obs_available === false ? '<span class="chip">Official Mooring · Model Wave (No Live Wave Sensor)</span>' : ''}</div></div>`;
+      <div class="chips">${s.isVirtual ? '<span class="chip" style="border-color:rgba(56,189,248,.4);color:#38bdf8">Virtual Buoy (AI-Simulated · No Physical Sensor)</span>' : (s.use || '').split('_').filter(Boolean).map(u => `<span class="chip">${{ mre: 'Wave energy site', municipal: 'Municipal', offshore: 'Offshore ref' }[u] || u}</span>`).join('')}${!s.isVirtual && s.obs_available ? '<span class="chip" style="border-color:rgba(52,211,153,.35);color:#34d399">✓ Live Physical Sensor</span>' : ''}${tierChip}${s.shelter_physics && s.shelter_physics.active ? `<span class="chip" style="border-color:rgba(167,139,250,.45);color:#c4b5fd">Sheltered Fetch ×${s.shelter_physics.atten} (${s.shelter_physics.open_sectors}/16 open)</span>` : ''}${s.nearshore_physics && s.nearshore_physics.active ? `<span class="chip" style="border-color:rgba(45,212,191,.45);color:#2dd4bf">Shallow Shoaling Ks ${s.nearshore_physics.ks} · Kr ${s.nearshore_physics.kr} · Kd ${s.nearshore_physics.kd}</span>` : ''}${s.fc_model ? `<span class="chip">${s.fc_model}</span>` : ''}${gids.map(x => `<span class="chip">${gaugeAgencyName(gauges[x])} tide gauge ${gauges[x].name}</span>`).join('')}${!s.isVirtual && s.obs_available === false ? '<span class="chip">Official Mooring · Model Wave (No Live Wave Sensor)</span>' : ''}</div></div>`;
     html += `<div class="status" style="background:${LVL[w.lvl].c}22;border:1px solid ${LVL[w.lvl].c}66"><span class="dot" style="background:${LVL[w.lvl].c}"></span><div>${LVL[w.lvl].t} at T+${leadNow} h<small>${w.r.join('<br>') || 'Conditions within normal range for this site.'}</small></div></div>`;
     if (s.live_obs) {
       const lo = s.live_obs;
@@ -1599,9 +1884,11 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   };
   const initParams = new URLSearchParams(window.location.search);
   const qMode = initParams.get('mode');
-  if (qMode && ['energy', 'sea', 'warn'].includes(qMode)) {
+  if (qMode && ['energy', 'sea'].includes(qMode)) {
     mode = qMode;
     document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x.dataset.mode === qMode));
+  } else if (qMode === 'warn') {
+    alertLayer.addTo(map);
   }
   const qHz = initParams.get('hz');
   if (qHz === '240' && EXT_H.length) {
@@ -1679,21 +1966,21 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   const TOUR_STEPS = [
     {
       target: '.modes',
-      onEnter: () => { if (window.innerWidth <= 768) setTopCollapsed(false); },
-      title: '1 · Map Views & Real vs. Virtual Markers',
-      body: 'Maps open on <b>Esri Satellite</b> in <b>Wave Energy (kW/m)</b> mode. Switch anytime to <b>Sea state (H<sub>s</sub>)</b> or <b>Coastal warning</b>. Solid dots are <b>official ocean buoys</b>; dashed cyan rings are <b>AI-simulated Virtual Buoys</b> (click <i>Virtual Buoy</i> then anywhere offshore); white dots are tide gauges.',
+      onEnter: () => { if (window.innerWidth <= 900) setTopCollapsed(false); },
+      title: '1 · Map Views, Heatmap & Real vs. Virtual Markers',
+      body: 'Maps open on <b>Esri Satellite</b> in <b>Wave Energy (kW/m)</b> mode. Switch anytime to <b>Sea state (H<sub>s</sub>)</b> or check <b>Heatmap</b> beside the tabs for an ocean-masked spatial field. Solid dots are <b>official ocean buoys</b>; dashed cyan rings are <b>AI-simulated Virtual Buoys</b> (click <i>Virtual Buoy</i> then anywhere offshore); white dots are tide gauges.',
       opt: '<b>Optimal Wave Energy Band:</b> Bright magenta/orange offshore belts (~20–70 kW/m) mark prime commercial WEC regimes.<br><small style="color:var(--muted)">Decision-support tool only — always verify life-safety actions against official NWS/NOAA/ECCC/BOM warnings (click <i>Notice</i> anytime).</small>',
     },
     {
       target: '#layersBtn',
-      onEnter: () => { if (window.innerWidth <= 768) setTopCollapsed(false); },
-      title: '2 · Switch Map, Permitting & Satellite Layers',
-      body: 'Click <b>⚖ Layers</b> here to toggle <b>Shipping Lanes &amp; IMO TSS</b>, <b>Indigenous/Tribal Territories</b>, <b>MPAs</b>, <b>Submarine Cables</b> &amp; <b>AIS traffic</b>.<br>To switch base maps (<b>Esri Satellite</b> default, <b>Esri Ocean bathymetry</b>, or <b>Offline coastlines</b>), use the <b>layer stack button</b> at the bottom-right corner of the map.',
+      onEnter: () => { if (window.innerWidth <= 900) setTopCollapsed(false); },
+      title: '2 · Switch Map, Coastal Warnings & Permitting Layers',
+      body: 'Click <b>⚖ Layers</b> here to toggle <b>Wave Heatmap</b>, <b>Coastal Warnings &amp; Hazard Alerts</b>, <b>Shipping Lanes &amp; IMO TSS</b>, <b>Indigenous Territories</b>, <b>MPAs</b>, <b>Submarine Cables</b> &amp; <b>AIS traffic</b>.<br>To switch base maps (<b>Esri Satellite</b> default, <b>Esri Ocean bathymetry</b>, or <b>Offline coastlines</b>), use the <b>layer stack button</b> at the bottom-right corner of the map.',
       opt: '<b>Permitting Tip:</b> Turn on all 4 regulatory layers inside <b>⚖ Layers</b> before finalizing mooring or cable corridors.',
     },
     {
       target: '#prefBar',
-      onEnter: () => { if (window.innerWidth <= 768) setTopCollapsed(false); },
+      onEnter: () => { if (window.innerWidth <= 900) setTopCollapsed(false); },
       title: '3 · Change Font Size & Color Scheme',
       body: 'Adjust text size with <b>A− / A / A+</b> and switch <b>☀ Light / ☾ Dark</b> themes here — your preference automatically syncs across the Landing Page, Forecast Map, and Site Atlas.',
       opt: '<b>Also Here:</b> Connect a local Python server via <b>API</b> for live server-side Virtual Buoys, or replay this guide anytime with <b>? Tour</b>.',
@@ -1734,6 +2021,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     const ring = $('tourRing'), card = $('tourCard');
     if (!ring || !card || tourIdx < 0 || tourIdx >= TOUR_STEPS.length) return;
     const st = TOUR_STEPS[tourIdx];
+    if (window.innerWidth <= 900 && (st.target === '.modes' || st.target === '#layersBtn' || st.target === '#prefBar')) { setTopCollapsed(false); }
     const el = document.querySelector(st.target);
     const pad = 6;
     let r = null;
@@ -2166,28 +2454,6 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   }
 
   // ---------- Ocean-Only Maritime A* + Chokepoint Graph Router ----------
-  const wrapLon = (lon) => ((((+lon + 180) % 360) + 360) % 360) - 180;
-  const shortestDlon = (lon1, lon2) => ((((+lon2 - +lon1 + 540) % 360) + 360) % 360) - 180;
-  const isCanalZoneJS = (lat, lon) => {
-    const lo = wrapLon(lon);
-    return (lat >= 8.2 && lat <= 9.7 && lo >= -80.3 && lo <= -79.2) || (lat >= 29.7 && lat <= 31.6 && lo >= 32.0 && lo <= 32.9);
-  };
-
-  function segmentCrossesLand(lat1, lon1, lat2, lon2) {
-    const dKm = haversineKm(lat1, lon1, lat2, lon2);
-    if (dKm <= 4) return false;
-    if (dKm > 6200) return true;
-    const dlon = shortestDlon(lon1, lon2);
-    const n = Math.min(260, Math.max(4, Math.ceil(dKm / 12)));
-    const buf = Math.min(0.24, 5.5 / Math.max(dKm, 0.1));
-    for (let i = 0; i <= n; i++) {
-      const t = buf + (1 - 2 * buf) * (i / n);
-      const la = lat1 + t * (lat2 - lat1);
-      const lo = wrapLon(lon1 + t * dlon);
-      if (isOnLand(la, lo) && !isCanalZoneJS(la, lo)) return true;
-    }
-    return false;
-  }
 
   function smoothOceanPathJS(pts) {
     if (pts.length <= 2) return pts;
@@ -2474,18 +2740,11 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
   }
 
   function addAntimeridianSafeSegment(p1, p2, opts, popupHtml) {
-    const lon1 = p1[1], lon2 = p2[1];
-    if (Math.abs(lon2 - lon1) <= 180) {
-      L.polyline([p1, p2], opts).bindPopup(popupHtml).addTo(routeLayer);
-      return;
-    }
-    const dlon = shortestDlon(lon1, lon2);
-    const edge1 = dlon < 0 ? -180 : 180;
-    const edge2 = -edge1;
-    const frac = Math.abs(edge1 - lon1) / Math.max(Math.abs(dlon), 1e-6);
-    const midLat = p1[0] + frac * (p2[0] - p1[0]);
-    L.polyline([p1, [midLat, edge1]], opts).bindPopup(popupHtml).addTo(routeLayer);
-    L.polyline([[midLat, edge2], p2], opts).bindPopup(popupHtml).addTo(routeLayer);
+    const lon1 = p1[1];
+    const lon2 = lon1 + shortestDlon(lon1, p2[1]);
+    WORLD_OFFSETS.forEach(off => {
+      L.polyline([[p1[0], lon1 + off], [p2[0], lon2 + off]], opts).bindPopup(popupHtml).addTo(routeLayer);
+    });
   }
 
   function renderRouteResult(res) {
@@ -2501,13 +2760,23 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     });
     routeLayer.clearLayers();
     const prof = res.profile_at_best_dep || {};
-    L.circleMarker([res.origin.lat, res.origin.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.95 }).bindPopup(`<b>Staging Port:</b> ${res.origin.name}`).addTo(routeLayer);
+    const origLon = wrapLon(res.origin.lon);
+    WORLD_OFFSETS.forEach(off => {
+      L.circleMarker([res.origin.lat, origLon + off], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.95 }).bindPopup(`<b>Staging Port:</b> ${res.origin.name}`).addTo(routeLayer);
+    });
     if (res.destination) {
-      L.circleMarker([res.destination.lat, res.destination.lon], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#34d399', fillOpacity: 0.95 }).bindPopup(`<b>Target Site:</b> ${res.destination.name}`).addTo(routeLayer);
+      const destLon = wrapLon(res.destination.lon);
+      WORLD_OFFSETS.forEach(off => {
+        L.circleMarker([res.destination.lat, destLon + off], { radius: 7, color: '#ffffff', weight: 2, fillColor: '#34d399', fillOpacity: 0.95 }).bindPopup(`<b>Target Site:</b> ${res.destination.name}`).addTo(routeLayer);
+      });
     }
+    let curLon = origLon;
     (prof.legs || []).forEach(lg => {
       const col = lg.safe ? '#34d399' : (lg.hs_p90_m <= 2.8 ? '#f59e0b' : '#ef4444');
-      addAntimeridianSafeSegment(lg.from, lg.to, { color: col, weight: 4, opacity: 0.92 }, `Leg ${lg.leg_idx + 1}: Hs P90 ${lg.hs_p90_m}m · ${lg.eff_speed_kts} kts`);
+      const u1 = curLon + shortestDlon(curLon, lg.from[1]);
+      const u2 = u1 + shortestDlon(u1, lg.to[1]);
+      curLon = u2;
+      addAntimeridianSafeSegment([lg.from[0], u1], [lg.to[0], u2], { color: col, weight: 4, opacity: 0.92 }, `Leg ${lg.leg_idx + 1}: Hs P90 ${lg.hs_p90_m}m · ${lg.eff_speed_kts} kts`);
     });
     const strip = (res.departure_timeline || []).map(d => `<i style="flex:1;background:${d.safe ? '#34d399' : '#ef4444'}" title="Dep T+${d.dep_h}h: ${d.safe ? 'SAFE' : 'HOLD'} (Max Hs ${d.max_hs_p90_m}m)"></i>`).join('');
     const bc = prof.bar_check || {};
@@ -2614,7 +2883,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr))">
         <div class="stat"><div class="k">${t.horizon_h}h Completion Prob</div><div class="v">${t.completion_within_horizon_pct}%</div><div class="k">Active work ${res.active_work_hours}h</div></div>
         <div class="stat"><div class="k">WoW Standby (P10 / P50 / P90)</div><div class="v">${t.wow_hours_p50} <small>h P50</small></div><div class="k">${t.wow_hours_p10}h – ${t.wow_hours_p90}h</div></div>
-        <div class="stat"><div class="k">Charter Cost P50</div><div class="v">$${Math.round((t.total_cost_p50_usd || 0) / 1000).toLocaleString()}k</div><div class="k">P10 $${Math.round((t.total_cost_p10_usd || 0) / 1000)}k · P90 $${Math.round((t.total_cost_p90_usd || 0) / 1000)}k</div></div>
+        <div class="stat"><div class="k">Charter Cost P50</div><div class="v">${((u) => Math.abs(u) >= 1e6 ? `$${(u/1e6).toFixed(2)}M` : `$${Math.round(u/1000).toLocaleString()}k`)(t.total_cost_p50_usd || 0)}</div><div class="k">P10 ${((u) => Math.abs(u) >= 1e6 ? `$${(u/1e6).toFixed(2)}M` : `$${Math.round(u/1000)}k`)(t.total_cost_p10_usd || 0)} · P90 ${((u) => Math.abs(u) >= 1e6 ? `$${(u/1e6).toFixed(2)}M` : `$${Math.round(u/1000)}k`)(t.total_cost_p90_usd || 0)}</div></div>
         <div class="stat"><div class="k">Optimal Mob Months</div><div class="v" style="color:#34d399">${(res.optimal_months || []).join(', ')}</div><div class="k">Lowest expected WoW</div></div>
       </div>
       <div class="section"><h3>12-Month Mobilization Calendar &amp; Expected Charter Cost</h3>

@@ -31,11 +31,16 @@
       <button class="rbtn" data-region="za">Africa &amp; IO</button>
       <button class="rbtn" data-region="cl">South America</button>
     </div>
-    <nav class="modes" role="tablist">
-      <button class="mode active" data-mode="energy">Wave energy</button>
-      <button class="mode" data-mode="sea">Sea state</button>
-      <button class="mode" data-mode="warn">Coastal warning</button>
-    </nav>
+    <div class="mode-row">
+      <nav class="modes" role="tablist">
+        <button class="mode active" data-mode="energy">Wave energy</button>
+        <button class="mode" data-mode="sea">Sea state</button>
+      </nav>
+      <label class="mode-heat-chk" id="heatToggleWrap" title="Toggle spatial wave heatmap overlay for the active view">
+        <input type="checkbox" id="heatToggleChk">
+        <span>Heatmap</span>
+      </label>
+    </div>
     <div class="top-actions">
       <button class="vbtn alert-pill" id="alertBadge" hidden title="Show active NWS &amp; ECCC coastal hazard alerts"></button>
       <button class="vbtn live-pill" id="livePill" hidden title="Rolling 30-day live operational verification &amp; conformal calibration"></button>
