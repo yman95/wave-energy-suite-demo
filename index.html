@@ -56,17 +56,24 @@
         var(--bg);
       color: var(--ink);
       line-height: 1.55;
-      padding: 36px 20px 56px;
+      padding: 28px 20px 56px;
     }
     .wrap { max-width: 1080px; margin: 0 auto; }
-    .hero { margin-bottom: 28px; }
-    .hero-top {
+    .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
+      margin-bottom: 26px;
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 0.96rem;
+      letter-spacing: -0.01em;
     }
     .pref-bar {
       display: inline-flex;
@@ -101,33 +108,67 @@
     .fbtn.active { background: var(--accent); color: var(--pri-ink); }
     .badge {
       display: inline-block;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       font-weight: 600;
       letter-spacing: 0.04em;
       text-transform: uppercase;
       color: var(--accent);
       background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      border: 1px solid rgba(56, 189, 248, 0.28);
       border-radius: 999px;
-      padding: 4px 12px;
+      padding: 4px 11px;
+      margin-bottom: 12px;
     }
+    .hero { margin-bottom: 28px; }
     h1 {
-      margin: 0 0 10px;
-      font-size: clamp(1.7rem, 3.2vw, 2.45rem);
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+      font-size: clamp(1.9rem, 3.8vw, 2.75rem);
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
     }
     .lead {
-      margin: 0;
-      max-width: 780px;
-      color: var(--muted);
-      font-size: 1.02rem;
+      margin: 0 0 20px;
+      max-width: 700px;
+      color: var(--list-ink);
+      font-size: 1.08rem;
+      line-height: 1.6;
     }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .hero-cta .btn { padding: 12px 20px; font-size: 0.98rem; border-radius: 10px; }
+    .proof-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .proof-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: var(--card-shadow);
+    }
+    .proof-num {
+      font-size: 1.55rem;
+      font-weight: 750;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .proof-card:nth-child(2) .proof-num { color: var(--good); }
+    .proof-card:nth-child(3) .proof-num { color: var(--teal); }
+    .proof-lbl { font-size: 0.84rem; font-weight: 600; color: var(--ink); margin-top: 3px; }
+    .proof-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
       gap: 20px;
-      margin: 26px 0 28px;
+      margin: 24px 0 22px;
     }
     .card {
       background: var(--card-bg);
@@ -148,21 +189,66 @@
       margin-bottom: 6px;
     }
     .card h2 {
-      margin: 0 0 10px;
+      margin: 0 0 8px;
       font-size: 1.32rem;
     }
     .card p {
       margin: 0 0 12px;
       color: var(--muted);
-      font-size: 0.95rem;
+      font-size: 0.96rem;
     }
     .card ul {
-      margin: 0 0 18px;
+      margin: 0 0 16px;
       padding-left: 18px;
       color: var(--list-ink);
       font-size: 0.92rem;
     }
     .card li + li { margin-top: 6px; }
+    .scope-note {
+      margin: 0 0 22px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      background: rgba(250, 204, 21, 0.07);
+      font-size: 0.87rem;
+      line-height: 1.5;
+      color: var(--list-ink);
+    }
+    .deep-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-top: 14px;
+      overflow: hidden;
+    }
+    .deep-panel > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 15px 20px;
+      font-weight: 650;
+      font-size: 0.98rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      user-select: none;
+    }
+    .deep-panel > summary::-webkit-details-marker { display: none; }
+    .deep-panel > summary::after {
+      content: "▾ Show";
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--accent);
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      flex: none;
+    }
+    .deep-panel[open] > summary { border-bottom: 1px solid var(--border); }
+    .deep-panel[open] > summary::after { content: "▴ Hide"; }
+    .deep-body { padding: 18px 20px; }
+    .deep-body .panel { border: 0; padding: 0; background: transparent; margin-top: 0 !important; box-shadow: none; }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -275,75 +361,93 @@
 </head>
 <body>
   <main class="wrap">
-    <header class="hero">
-      <div class="hero-top">
-        <div class="badge">Global Coastal &amp; Offshore Demo Suite · Forecast v2 &amp; Site Selection v2</div>
-        <div class="pref-bar" id="prefBar" aria-label="Display preferences">
-          <div class="font-grp" role="group" aria-label="Font size">
-            <button class="fbtn" type="button" data-font="sm" title="Compact text">A−</button>
-            <button class="fbtn active" type="button" data-font="md" title="Default text">A</button>
-            <button class="fbtn" type="button" data-font="lg" title="Large text">A+</button>
-          </div>
-          <button class="btn" id="docsBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Open User Manual, Quick Intro Email &amp; Elevator Pitch">📖 Manual &amp; Pitch</button>
-          <button class="btn" id="themeBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Toggle light / dark mode">☀ Light</button>
-          <button class="btn" id="tourBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Guided walkthrough of page features &amp; optimal benchmarks">? Tour</button>
+    <nav class="topbar" aria-label="Primary controls">
+      <div class="brand-mark">🌊 Wave Prediction Suite</div>
+      <div class="pref-bar" id="prefBar" aria-label="Display preferences">
+        <div class="font-grp" role="group" aria-label="Font size">
+          <button class="fbtn" type="button" data-font="sm" title="Compact text">A−</button>
+          <button class="fbtn active" type="button" data-font="md" title="Default text">A</button>
+          <button class="fbtn" type="button" data-font="lg" title="Large text">A+</button>
         </div>
+        <button class="btn" id="docsBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Jump to benchmarks and documentation">Benchmarks &amp; Docs</button>
+        <button class="btn" id="themeBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Toggle light / dark mode">☀ Light</button>
+        <button class="btn" id="tourBtn" type="button" style="padding:5px 10px;font-size:0.84rem" title="Guided walkthrough">? Tour</button>
       </div>
-      <h1>Wave Prediction &amp; Offshore Energy Suite</h1>
+    </nav>
+
+    <header class="hero">
+      <div class="badge">Validated Wave Physics · 4.4–10 km Coastal Nests · Backend-Solved</div>
+      <h1>Nearshore Wave Prediction That Resolves the Coast</h1>
       <p class="lead">
-        <b>Core Engineering Focus — Validated Physical Wave Prediction:</b> Accurate forecasting of <b>significant wave height (H<sub>s</sub>)</b>, <b>wave frequency &amp; energy period (f<sub>e</sub> / T<sub>e</sub>)</b>, <b>finite-depth wave speed (c<sub>p</sub>, c<sub>g</sub>)</b>, and <b>wave energy flux (P / J)</b> — benchmarked out-of-sample across <b>165,758</b> held-out 2024–2025 spectral buoy pairs (<code>Hs RMSE 0.196–0.209 m</code>, <code>Te MAE 0.414–0.449 s</code>, <code>cg NRMSE 9.2–9.9%</code>, <b>-28.7% Te / -29.3% cg error</b> vs. raw NWP) plus 9 international basins (up to <b>-48.3%</b> Hs RMSE, <b>-53.4%</b> WAM025 energy error). Downstream WEC site screening and vessel transit routing modules remain <b>experimental / conceptual screening only</b>.
+        Standard ocean models run on coarse 25–50 km grids that smear out bays, islands, and coastal shoaling. Our backend physics-AI resolves significant wave height, frequency, group speed, and wave power down to <b>~5.5 km</b> along WEC coastlines—validated against real ocean buoys.
       </p>
-      <div style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(250,204,21,0.45);background:rgba(250,204,21,0.09);font-size:0.86rem;line-height:1.5;color:var(--ink)">
-        <b style="color:var(--amber)">Engineering Validation &amp; Scope Notice:</b> Our primary engineering commitment is proving physical accuracy of core wave fields (<b>H<sub>s</sub></b>, <b>frequency f<sub>e</sub>/T<sub>e</sub></b>, <b>wave speed c<sub>p</sub>/c<sub>g</sub></b>, and <b>wave power P</b>). Ship transit routing, 6-DOF vessel/MWS logs, and WEC LCOE/design dossiers are <b>non-certified experimental screening approximations</b> and must not be used alone for navigation, structural design, or bankable FID decisions.
+      <div class="hero-cta">
+        <a class="btn primary" href="ocean-wave-demo/index.html">Launch Wave Forecast Map →</a>
+        <a class="btn teal" href="site-selection/site_atlas.html">Open WEC Site Atlas →</a>
+      </div>
+      <div class="proof-strip" id="proofStrip">
+        <div class="proof-card">
+          <div class="proof-num">4.4–10 km</div>
+          <div class="proof-lbl">13 High-Res Coastal Nests</div>
+          <div class="proof-sub">GEBCO shelter &amp; shoaling vs. 25–50 km NWP</div>
+        </div>
+        <div class="proof-card">
+          <div class="proof-num">0.196 m</div>
+          <div class="proof-lbl">Held-Out Wave Height RMSE</div>
+          <div class="proof-sub">165,758 spectral pairs (2024–2025)</div>
+        </div>
+        <div class="proof-card">
+          <div class="proof-num">-29% Error</div>
+          <div class="proof-lbl">Wave Period &amp; Group Speed</div>
+          <div class="proof-sub">Te MAE 0.414 s · cg NRMSE 9.2%</div>
+        </div>
+        <div class="proof-card">
+          <div class="proof-num">240 · 15,763</div>
+          <div class="proof-lbl">Buoys &amp; Screened Sites</div>
+          <div class="proof-sub">56 AI virtual buoys + global altimetry</div>
+        </div>
       </div>
     </header>
 
     <section class="grid">
       <article class="card" id="cardForecast">
         <div>
-          <div class="card-kicker">Product 1 · Real-Time, 10-Day &amp; Fleet Operations</div>
-          <h2>Wave, Surge &amp; Vessel RAO Forecast (72h + 10-Day)</h2>
+          <div class="card-kicker">Interactive Map · 72h–10d Forecast</div>
+          <h2>Global Wave Forecast &amp; Coastal Heatmap</h2>
           <p>
-            Probabilistic P10 / P50 / P90 wave heights, swell/wind-sea partitions, cross-sea risk, H<sub>max</sub>, surface currents,
-            and coastal total water level (tide + AI surge + Stockdon R<sub>2%</sub> wave runup) worldwide.
+            Inspect live buoy sensors, probabilistic P10–P90 forecasts, spectral wave speed &amp; energy flux, and ~5.5 km nearshore heatmaps in one fast view.
           </p>
           <ul>
-            <li><strong>Global Live Coverage:</strong> <strong>229 buoys (185+ live physical sensors), 44 global tide gauges &amp; 53 offshore hotspots</strong> across <strong>10 regional wave models</strong> &amp; <strong>coordinate-free Global Storm Surge v2</strong> (trained on <strong>179+ intl &amp; 53 NA/DFO 1974–2026 buoys</strong>, <strong>36 tide gauges</strong>, <strong>104 IMOS altimetry tiles</strong>, <strong>ERA5/SST</strong> &amp; <strong>STOFS-2D</strong>), opening on <strong>Esri Satellite</strong> in <strong>Wave Energy (kW/m)</strong> view with a first-visit walkthrough</li>
-            <li><strong>Political, Indigenous &amp; Maritime Layers (<code>⚖ Layers</code>):</strong> Toggle US NOAA ENC &amp; IMO TSS shipping corridors, coastal First Nations/Tribal FPIC territories, global WDPA/NOAA/CPCAD MPAs, global submarine cables, AIS vessel traffic, and live NWS/ECCC warnings on the forecast map</li>
-            <li><strong>10-Day (<code>240h</code>) Mobilization &amp; Vessel RAO Dispatch:</strong> evaluate 5 vessel RAO curves (24m CTV, SOV W2W, Crane HLV, Cable-Lay, ROV) or custom RAO CSVs, track fleets in <em>★ Watchlist</em>, click anywhere offshore for an <em>AI-simulated Virtual Buoy</em>, and switch <code>--source noaa</code> for 100% public-domain global feeds</li>
-            <li><strong>EOC &amp; Coastal Flooding:</strong> adjustable Stockdon R<sub>2%</sub> foreshore slope, CSV/GeoJSON export, Print EOC Brief &amp; empirical 22-buoy H<sub>max</sub> verification in <em>Skill</em></li>
+            <li><b>Expandable Buoy Details &amp; Enlargeable Charts:</b> click any buoy or coastal ocean point for wave height, power, 10-day outlook &amp; swell/wind-sea partitions.</li>
+            <li><b>Backend-Resolved Coastal Physics:</b> Doppler currents, shallow shoaling, island shelter &amp; 13 fine coastal grids precomputed on the server.</li>
+            <li><b>Coastal Flooding &amp; Hazards:</b> live NWS/ECCC warnings, Stockdon R<sub>2%</sub> runup, distance ruler &amp; maritime/MPA/cable overlays.</li>
           </ul>
         </div>
         <div class="actions">
           <a class="btn primary" href="ocean-wave-demo/index.html">Launch Global Map</a>
         </div>
-        <div style="margin-top:10px;font-size:0.78rem;color:var(--muted);font-weight:600;letter-spacing:0.02em">Sample Reference WEC Test Sites &amp; Corridors (Quick Zoom · Same Regional Model Globally):</div>
+        <div style="margin-top:12px;font-size:0.78rem;color:var(--muted);font-weight:600">Quick Zoom to WEC Test Coasts:</div>
         <div class="actions" style="margin-top:6px">
           <a class="btn" href="ocean-wave-demo/index.html#40.84,-124.27">Humboldt CA</a>
-          <a class="btn" href="ocean-wave-demo/index.html#58.97,-3.40">Orkney EMEC UK</a>
-          <a class="btn" href="ocean-wave-demo/index.html#-41.50,144.45">W Tasmania AU</a>
-          <a class="btn" href="ocean-wave-demo/index.html#-46.50,167.80">Foveaux NZ</a>
+          <a class="btn" href="ocean-wave-demo/index.html#48.80,-125.60">Vancouver Isl</a>
+          <a class="btn" href="ocean-wave-demo/index.html#58.97,-3.40">Orkney UK</a>
+          <a class="btn" href="ocean-wave-demo/index.html#-41.50,144.45">Tasmania AU</a>
           <a class="btn" href="ocean-wave-demo/index.html#39.25,142.20">Tohoku JP</a>
-          <a class="btn" href="ocean-wave-demo/index.html#22.60,115.65">Shanwei CN</a>
-          <a class="btn" href="ocean-wave-demo/index.html#-33.05,-71.95">Valparaíso CL</a>
-          <a class="btn" href="ocean-wave-demo/index.html#-34.38,18.25">Cape Town ZA</a>
-          <a class="btn" href="ocean-wave-demo/index.html#7.80,77.45">Kanyakumari IN</a>
+          <a class="btn" href="ocean-wave-demo/index.html#-33.05,-71.95">Chile</a>
         </div>
       </article>
 
       <article class="card" id="cardAtlas">
         <div>
-          <div class="card-kicker">Product 2 · Conceptual Resource Screening (Non-Bankable)</div>
-          <h2>Global WEC Site Screening Atlas <small style="font-size:0.75rem;color:var(--amber)">(Screening Only)</small></h2>
+          <div class="card-kicker">Screening Atlas · 15,763 Coastal Sites</div>
+          <h2>Global WEC Site Screening Atlas</h2>
           <p>
-            Early-stage global coastal wave-resource screening across 15 regions using 9-basin AI Coastal Downscaling v2,
-            multi-decade (1974–2026) anchored Hs,50 extremes, and GEBCO bathymetry. <em>Conceptual screening proxy only — not certified WEC design or bankable FID data.</em>
+            Compare global coastal wave-energy corridors synced live with Forecast v2 across bathymetries, 50-year extremes, and permitting layers.
           </p>
           <ul>
-            <li><strong>15,763 mapped coastal sites</strong> synced live with Forecast v2 (ocean-masked wave heatmap, Wait-on-Weather persistence, <strong>NOAA + TeleGeography Global Cables</strong>, <strong>WDPA MPAs</strong> &amp; <strong>AIS</strong>)</li>
-            <li><strong>Conceptual Screening Dossier:</strong> preliminary 50/100-yr <em>IFORM</em> contours, H<sub>s</sub> × T<sub>e</sub> scatter matrix, directional wave rose &amp; P50/P75/P90 yield estimates (uncertified)</li>
-            <li><strong>4 Reference WEC architectures + CSV upload:</strong> RM3, RM5, RM6 &amp; PB10 exploratory screening curves</li>
-            <li><strong>Cross-product deep-links &amp; exports:</strong> jump into 72h–10d Forecast, Esri Ocean/Satellite views, PDF/JSON Dossier &amp; CSV/GeoJSON</li>
+            <li><b>15,763 Screened Sites &amp; Heatmap:</b> filter by depth, shore distance, wave power, and live Forecast v2 wave conditions.</li>
+            <li><b>Preliminary Site Dossiers:</b> inspect 50/100-yr IFORM contours, directional wave roses &amp; RM3/RM5/RM6/PB10 curves.</li>
+            <li><b>Spatial Screening &amp; Ruler:</b> measure distance/bearing and inspect submarine cables, WDPA MPAs &amp; AIS corridors.</li>
           </ul>
         </div>
         <div class="actions">
@@ -352,85 +456,97 @@
       </article>
     </section>
 
-    <section class="panel">
-      <h3>Held-Out &amp; Live Operational Verification Summary (Head-to-Head vs. Baselines)</h3>
-      <p class="sub">Models trained on 2018–2023 (&le;2024-06 globally), conformally calibrated out-of-sample, and benchmarked strictly on held-out 2024–2026 data plus live rolling NWP runs.</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Component</th>
-              <th>Metric</th>
-              <th>Verified Result</th>
-              <th>Comparison vs. Existing Baseline / Formula</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Core Wave Physics (<span class="mono">165,758</span> Held-Out 2024–2025 Spectral Pairs)</td>
-              <td>H<sub>s</sub> · Frequency f<sub>e</sub>/T<sub>e</sub> · Speed c<sub>g</sub>/c<sub>p</sub> · Flux P</td>
-              <td class="mono"><span class="ok">Hs 0.196 m</span> · <span class="ok">Te 0.414 s</span> · <span class="ok">cg 9.2%</span> · P <span class="mono">7.51 kW/m</span> (r=0.966)</td>
-              <td>PASS on H<sub>s</sub> (<span class="ok">-9.6%</span> vs raw), f<sub>e</sub>/T<sub>e</sub> (<span class="ok">-28.7%</span> vs raw), &amp; c<sub>g</sub> (<span class="ok">-29.3%</span> vs raw, 6 arrival corridors); quadratic P NRMSE <span class="mono">50.3%</span> flagged honest FAIL vs strict 35% gate (bias <span class="mono">-2.4%</span>, finite-depth removes <span class="mono">-12.2%</span> shallow bias)</td>
-            </tr>
-            <tr>
-              <td>Live Rolling Operational NWP (<span class="mono">5,537</span> pairs)</td>
-              <td>Real-Time 1–72h Hs RMSE &amp; Cov80</td>
-              <td class="mono"><span class="ok">0.336 m</span> · Cov80 <span class="ok">81.4%</span></td>
-              <td>Cuts live raw global NWP RMSE from <span class="mono">0.457 m</span> (<span class="ok">-26.5%</span>) &amp; fixes under-coverage (<span class="mono">73.5%→81.4%</span>)</td>
-            </tr>
-            <tr>
-              <td>Wave Forecast (<span class="mono">v2_buoy</span>)</td>
-              <td>Significant Wave Height RMSE</td>
-              <td class="mono"><span class="ok">0.149 m</span> (+1h) · <span class="ok">0.238 m</span> (+24h) · <span class="ok">0.244 m</span> (+72h)</td>
-              <td><span class="ok">-38.4%</span> vs. raw forecast at +1h (<span class="mono">0.241 m</span>); beats bias-corr &amp; persistence at all leads (<span class="mono">77.4%–81.0%</span> Cov80)</td>
-            </tr>
-            <tr>
-              <td>Wave Uncertainty &amp; Spectral Te</td>
-              <td>Mean CRPS &amp; Spectral Te MAE</td>
-              <td class="mono">CRPS <span class="ok">0.0972</span> · Te MAE <span class="ok">0.4326 s</span></td>
-              <td>Cuts CRPS <span class="ok">-43.9%</span> vs. raw (<span class="mono">0.1733</span>) &amp; <span class="ok">-53.3%</span> vs. bias-corr (<span class="mono">0.2081</span>); cuts Te MAE <span class="ok">-29.1%</span> (<span class="mono">0.6103 s</span>)</td>
-            </tr>
-            <tr>
-              <td>Empirical H<sub>max</sub> (<span class="mono">502,462</span> buoy pairs)</td>
-              <td>Forristall (0.952 bandwidth) + Miche <span class="mono">0.78d</span> vs. Rayleigh</td>
-              <td class="mono"><span class="ok">0.473 m</span> RMSE · <span class="ok">+0.002 m</span> bias</td>
-              <td>Cuts classic Rayleigh H<sub>max</sub> RMSE <span class="ok">-40.1%</span> (<span class="mono">0.789 m</span>) &amp; over-prediction bias <span class="ok">-99.6%</span> (<span class="mono">+0.566 m</span>), <span class="mono">90.6%</span> P90 safety</td>
-            </tr>
-            <tr>
-              <td>Virtual Buoy (<span class="mono">v2_virtual</span> Spatial CV)</td>
-              <td>Coordinate-Free 9-Group LOO CV</td>
-              <td class="mono">Hs RMSE <span class="ok">0.254 m</span> · CRPS <span class="ok">0.1150</span> · Cov80 <span class="ok">81.1%</span></td>
-              <td>Cuts unbuoyed Gulf of Alaska <span class="mono">46001</span> RMSE <span class="ok">-36.2%</span> (<span class="mono">0.384→0.245 m</span>) &amp; Hawaii <span class="mono">51201</span> <span class="ok">-15.8%</span> (<span class="mono">0.323→0.272 m</span>)</td>
-            </tr>
-            <tr>
-              <td>Atmospheric Storm Surge v2 &amp; Global</td>
-              <td>NA 26-Gauge + 36-Port Global Surge</td>
-              <td class="mono">NA <span class="ok">0.040–0.090 m</span> · Intl <span class="ok">0.1009 m</span> (<span class="ok">90.3%</span> hit)</td>
-              <td>Cuts NA +72h RMSE <span class="ok">-41.1%</span> vs. persistence (<span class="mono">0.153→0.090 m</span>) &amp; global surge <span class="ok">-28.5%</span> vs. IBE (<span class="mono">0.1412 m</span>)</td>
-            </tr>
-            <tr>
-              <td>Global 9 International Basins (<span class="mono">2025–2026</span> IEC Audit)</td>
-              <td>Out-of-Sample Hs RMSE &amp; Cov80</td>
-              <td class="mono"><span class="ok">0.169–0.234 m</span> (buoy) · <span class="ok">0.181–0.284 m</span> (virtual/alt)</td>
-              <td>Cuts RMSE <span class="ok">-48.3%</span> in NW Europe (<span class="mono">0.453→0.234 m</span>), <span class="ok">-48.0%</span> Pacific Is., <span class="ok">-40.8%</span> AU (DM <span class="mono">p &le; 0.0094</span> everywhere)</td>
-            </tr>
-            <tr>
-              <td>Extreme Return <span class="mono">Hs,50</span> (<span class="mono">1978–2026</span> Records)</td>
-              <td>111 Multi-Decade Stations &amp; Tiles</td>
-              <td class="mono">Median 10-Yr Error <span class="ok">6.6%</span> (bias <span class="mono">+5.22%</span>)</td>
-              <td>Cuts short 3-yr extreme error <span class="ok">-43.8%</span> (<span class="mono">14.76%→8.30%</span>) via 133 multi-decade buoy &amp; IMOS altimetry anchors</td>
-            </tr>
-            <tr>
-              <td>Downscaling v2 (US, CA &amp; Global Atlas)</td>
-              <td>AEP / Energy Error vs. Hindcast &amp; Buoys</td>
-              <td class="mono">US Spatial CV MAPE <span class="ok">0.0597</span> · Intl LOSO |J err| <span class="ok">0.122</span></td>
-              <td>Cuts US AEP error <span class="ok">-46.6%</span> vs. ERA5 (<span class="mono">0.1119→0.0597</span>) &amp; 94-buoy Intl energy error <span class="ok">-53.4%</span> vs. WAM025 (<span class="mono">0.262→0.122</span>)</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <div class="scope-note">
+      <b>Engineering Validation &amp; Scope:</b> Core engineering focus and out-of-sample spectral validation cover physical wave fields (<b>H<sub>s</sub></b>, frequency <b>f<sub>e</sub>/T<sub>e</sub></b>, wave speed <b>c<sub>p</sub>/c<sub>g</sub></b>, and wave power <b>P</b>). Downstream ship routing, 6-DOF vessel proxies, and WEC LCOE/design dossiers are <b>non-certified experimental screening</b> approximations—do not use them alone for navigation, structural engineering, or bankable FID decisions.
+    </div>
 
+    <details class="deep-panel" id="accBenchmarks">
+      <summary>Held-Out Validation &amp; Physics Benchmarks <small style="color:var(--muted);font-weight:400">(165,758 spectral pairs · 10 global basins)</small></summary>
+      <div class="deep-body">
+        <section class="panel">
+          <h3>Held-Out &amp; Live Operational Verification Summary (Head-to-Head vs. Baselines)</h3>
+          <p class="sub">Models trained strictly out-of-sample on historical buoy &amp; satellite records, benchmarked on 2024–2026 held-out spectral data plus live NWP runs.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Component</th>
+                  <th>Metric</th>
+                  <th>Verified Result</th>
+                  <th>Comparison vs. Existing Baseline / Formula</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Core Wave Physics (<span class="mono">165,758</span> Held-Out 2024–2025 Spectral Pairs)</td>
+                  <td>H<sub>s</sub> · Frequency f<sub>e</sub>/T<sub>e</sub> · Speed c<sub>g</sub>/c<sub>p</sub> · Power P<sub>v3</sub></td>
+                  <td class="mono"><span class="ok">Hs 0.196 m</span> · <span class="ok">Te 0.414 s</span> · <span class="ok">cg 9.2%</span> · P<sub>v3</sub> <span class="mono">7.46 kW/m</span> (<span class="ok">7.33</span> virtual)</td>
+                  <td>PASS on H<sub>s</sub> (<span class="ok">-9.6%</span> vs raw), f<sub>e</sub>/T<sub>e</sub> (<span class="ok">-28.7%</span> vs raw), &amp; c<sub>g</sub> (<span class="ok">-29.3%</span> vs raw, 6 arrival corridors); P<sub>v3</sub> improves held-out P<sub>fd</sub> (<span class="ok">+3.0% / +4.7%</span> vs raw 7.69 kW/m) while remaining honest FAIL vs strict 35% storm-tail gate</td>
+                </tr>
+                <tr>
+                  <td>Live Rolling Operational NWP (<span class="mono">5,537</span> pairs)</td>
+                  <td>Real-Time 1–72h Hs RMSE &amp; Cov80</td>
+                  <td class="mono"><span class="ok">0.336 m</span> · Cov80 <span class="ok">81.4%</span></td>
+                  <td>Cuts live raw global NWP RMSE from <span class="mono">0.457 m</span> (<span class="ok">-26.5%</span>) &amp; fixes under-coverage (<span class="mono">73.5%→81.4%</span>)</td>
+                </tr>
+                <tr>
+                  <td>Wave Forecast (<span class="mono">v2_buoy</span>)</td>
+                  <td>Significant Wave Height RMSE</td>
+                  <td class="mono"><span class="ok">0.149 m</span> (+1h) · <span class="ok">0.238 m</span> (+24h) · <span class="ok">0.244 m</span> (+72h)</td>
+                  <td><span class="ok">-38.4%</span> vs. raw forecast at +1h (<span class="mono">0.241 m</span>); beats bias-corr &amp; persistence at all leads (<span class="mono">77.4%–81.0%</span> Cov80)</td>
+                </tr>
+                <tr>
+                  <td>Wave Uncertainty &amp; Spectral Te</td>
+                  <td>Mean CRPS &amp; Spectral Te MAE</td>
+                  <td class="mono">CRPS <span class="ok">0.0972</span> · Te MAE <span class="ok">0.4326 s</span></td>
+                  <td>Cuts CRPS <span class="ok">-43.9%</span> vs. raw (<span class="mono">0.1733</span>) &amp; <span class="ok">-53.3%</span> vs. bias-corr (<span class="mono">0.2081</span>); cuts Te MAE <span class="ok">-29.1%</span> (<span class="mono">0.6103 s</span>)</td>
+                </tr>
+                <tr>
+                  <td>Empirical H<sub>max</sub> (<span class="mono">502,462</span> buoy pairs)</td>
+                  <td>Forristall (0.952 bandwidth) + Miche <span class="mono">0.78d</span> vs. Rayleigh</td>
+                  <td class="mono"><span class="ok">0.473 m</span> RMSE · <span class="ok">+0.002 m</span> bias</td>
+                  <td>Cuts classic Rayleigh H<sub>max</sub> RMSE <span class="ok">-40.1%</span> (<span class="mono">0.789 m</span>) &amp; over-prediction bias <span class="ok">-99.6%</span> (<span class="mono">+0.566 m</span>), <span class="mono">90.6%</span> P90 safety</td>
+                </tr>
+                <tr>
+                  <td>Virtual Buoy (<span class="mono">v2_virtual</span> Spatial CV)</td>
+                  <td>Coordinate-Free 9-Group LOO CV</td>
+                  <td class="mono">Hs RMSE <span class="ok">0.254 m</span> · CRPS <span class="ok">0.1150</span> · Cov80 <span class="ok">81.1%</span></td>
+                  <td>Cuts unbuoyed Gulf of Alaska <span class="mono">46001</span> RMSE <span class="ok">-36.2%</span> (<span class="mono">0.384→0.245 m</span>) &amp; Hawaii <span class="mono">51201</span> <span class="ok">-15.8%</span> (<span class="mono">0.323→0.272 m</span>)</td>
+                </tr>
+                <tr>
+                  <td>Atmospheric Storm Surge v2 &amp; Global</td>
+                  <td>NA 26-Gauge + 36-Port Global Surge</td>
+                  <td class="mono">NA <span class="ok">0.040–0.090 m</span> · Intl <span class="ok">0.1009 m</span> (<span class="ok">90.3%</span> hit)</td>
+                  <td>Cuts NA +72h RMSE <span class="ok">-41.1%</span> vs. persistence (<span class="mono">0.153→0.090 m</span>) &amp; global surge <span class="ok">-28.5%</span> vs. IBE (<span class="mono">0.1412 m</span>)</td>
+                </tr>
+                <tr>
+                  <td>Global 9 International Basins (<span class="mono">2025–2026</span> IEC Audit)</td>
+                  <td>Out-of-Sample Hs RMSE &amp; Cov80</td>
+                  <td class="mono"><span class="ok">0.169–0.234 m</span> (buoy) · <span class="ok">0.181–0.284 m</span> (virtual/alt)</td>
+                  <td>Cuts RMSE <span class="ok">-48.3%</span> in NW Europe (<span class="mono">0.453→0.234 m</span>), <span class="ok">-48.0%</span> Pacific Is., <span class="ok">-40.8%</span> AU (DM <span class="mono">p &le; 0.0094</span> everywhere)</td>
+                </tr>
+                <tr>
+                  <td>Extreme Return <span class="mono">Hs,50</span> (<span class="mono">1978–2026</span> Records)</td>
+                  <td>111 Multi-Decade Stations &amp; Tiles</td>
+                  <td class="mono">Median 10-Yr Error <span class="ok">6.6%</span> (bias <span class="mono">+5.22%</span>)</td>
+                  <td>Cuts short 3-yr extreme error <span class="ok">-43.8%</span> (<span class="mono">14.76%→8.30%</span>) via 133 multi-decade buoy &amp; IMOS altimetry anchors</td>
+                </tr>
+                <tr>
+                  <td>Downscaling v2 (US, CA &amp; Global Atlas)</td>
+                  <td>AEP / Energy Error vs. Hindcast &amp; Buoys</td>
+                  <td class="mono">US Spatial CV MAPE <span class="ok">0.0597</span> · Intl LOSO |J err| <span class="ok">0.122</span></td>
+                  <td>Cuts US AEP error <span class="ok">-46.6%</span> vs. ERA5 (<span class="mono">0.1119→0.0597</span>) &amp; 94-buoy Intl energy error <span class="ok">-53.4%</span> vs. WAM025 (<span class="mono">0.262→0.122</span>)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </details>
+
+    <details class="deep-panel" id="accCommercial">
+      <summary>Market Positioning, ROI Calculator &amp; API Reference <small style="color:var(--muted);font-weight:400">(8 competitors · Python SDK · NetCDF4 · OGC)</small></summary>
+      <div class="deep-body">
     <!-- AUTO_COMMERCIAL_START -->
     <section class="panel" id="commercialSection" style="margin-top:22px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -585,7 +701,12 @@
       </script>
     </section>
     <!-- AUTO_COMMERCIAL_END -->
+      </div>
+    </details>
 
+    <details class="deep-panel" id="accDocs">
+      <summary>User Guide, Quick Intro Email &amp; Elevator Pitch <small style="color:var(--muted);font-weight:400">(Documentation &amp; templates)</small></summary>
+      <div class="deep-body">
     <!-- AUTO_DOCS_START -->
     <section class="panel" id="docsSection" style="margin-top:22px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
@@ -657,7 +778,11 @@ Best regards,
           document.querySelectorAll('[data-doc-tab]').forEach(b => b.onclick = () => showDocTab(b.dataset.docTab));
           showDocTab('why');
           const dBtn = document.getElementById('docsBtn');
-          if (dBtn) dBtn.onclick = () => { document.getElementById('docsSection')?.scrollIntoView({ behavior: 'smooth' }); };
+          if (dBtn) dBtn.onclick = () => {
+            const b = document.getElementById('accBenchmarks');
+            if (b) { b.open = true; b.scrollIntoView({ behavior: 'smooth' }); }
+            else document.getElementById('docsSection')?.scrollIntoView({ behavior: 'smooth' });
+          };
           function bindCopy(btnId, textFn) {
             const btn = document.getElementById(btnId);
             if (!btn) return;
@@ -675,6 +800,8 @@ Best regards,
       </script>
     </section>
     <!-- AUTO_DOCS_END -->
+      </div>
+    </details>
 
     <footer>
       <span>Offline-ready static bundle · Open <span class="mono">index.html</span> in any modern browser.</span>
@@ -745,6 +872,8 @@ Best regards,
         const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
         if (!ring || !card || tourIdx < 0 || tourIdx >= HOME_TOUR.length) return;
         const st = HOME_TOUR[tourIdx], el = document.querySelector(st.target);
+        const det = el ? el.closest('details.deep-panel') : null;
+        if (det && !det.open) det.open = true;
         const b = el ? el.getBoundingClientRect() : null, pad = 6;
         const inView = b && b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < window.innerHeight;
         if (inView) {
@@ -762,6 +891,8 @@ Best regards,
         const ring = document.getElementById('tourRing'), card = document.getElementById('tourCard');
         if (!ring || !card || tourIdx < 0 || tourIdx >= HOME_TOUR.length) return;
         const st = HOME_TOUR[tourIdx], el = document.querySelector(st.target);
+        const det = el ? el.closest('details.deep-panel') : null;
+        if (det && !det.open) det.open = true;
         if (el) el.scrollIntoView({ block: 'center', behavior: 'auto' });
         const b = syncTourRing();
         const isLast = tourIdx === HOME_TOUR.length - 1;
@@ -802,7 +933,6 @@ Best regards,
         const card = document.getElementById('tourCard'), tb = document.getElementById('tourBtn');
         if (card && !card.contains(e.target) && (!tb || !tb.contains(e.target))) closeTour(true);
       });
-      try { if (!localStorage.getItem('wave_home_tour_v1')) setTimeout(() => startTour(0), 350); } catch (_) {}
     })();
   </script>
   <div class="tour-ring" id="tourRing" hidden aria-hidden="true"></div>

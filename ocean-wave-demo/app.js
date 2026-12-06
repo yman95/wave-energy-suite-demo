@@ -363,6 +363,78 @@
     };
     return heatSrc;
   }
+  function decodeB64U8(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function sampleCoastalNest(nests, la, lo) {
+    if (!nests || !nests.length) return null;
+    const loW = ((((lo + 180) % 360) + 360) % 360) - 180;
+    for (let ni = 0; ni < nests.length; ni++) {
+      const n = nests[ni];
+      if (la < n.lat0 || la > n.lat1 || loW < n.lon0 || loW > n.lon1) continue;
+      const rF = (la - n.lat0) / n.dlat;
+      const cF = (loW - n.lon0) / n.dlon;
+      const rN = Math.max(0, Math.min(n.nlat - 1, Math.round(rF)));
+      const cN = Math.max(0, Math.min(n.nlon - 1, Math.round(cF)));
+      const idxN = rN * n.nlon + cN;
+      if (n.kHs[idxN] === 0) return { wet: false, km: n.km, id: n.id };
+      const r0 = Math.max(0, Math.min(n.nlat - 1, Math.floor(rF)));
+      const r1 = Math.min(n.nlat - 1, r0 + 1);
+      const fr = Math.max(0, Math.min(1, rF - r0));
+      const c0 = Math.max(0, Math.min(n.nlon - 1, Math.floor(cF)));
+      const c1 = Math.min(n.nlon - 1, c0 + 1);
+      const fc = Math.max(0, Math.min(1, cF - c0));
+      const corners = [
+        [r0 * n.nlon + c0, (1 - fr) * (1 - fc)],
+        [r0 * n.nlon + c1, (1 - fr) * fc],
+        [r1 * n.nlon + c0, fr * (1 - fc)],
+        [r1 * n.nlon + c1, fr * fc],
+      ];
+      let wSum = 0, hsSum = 0, pSum = 0, capSum = 0;
+      for (let k = 0; k < 4; k++) {
+        const ci = corners[k][0], wt = corners[k][1];
+        const bH = n.kHs[ci];
+        if (bH > 0) {
+          hsSum += ((bH - 1) * (1.60 / 254.0)) * wt;
+          pSum += ((n.kP[ci] - 1) * (2.00 / 254.0)) * wt;
+          capSum += (n.hsCap[ci] * 0.1) * wt;
+          wSum += wt;
+        }
+      }
+      if (wSum <= 0) return { wet: false, km: n.km, id: n.id };
+      const edgeW = Math.min(1.0, Math.min(la - n.lat0, n.lat1 - la, loW - n.lon0, n.lon1 - loW) / 0.35);
+      return {
+        wet: true,
+        km: n.km,
+        id: n.id,
+        edgeW: Math.max(0, edgeW),
+        kHs: hsSum / wSum,
+        kP: pSum / wSum,
+        hsCap: capSum / wSum,
+      };
+    }
+    return null;
+  }
+  function activeNestForMap() {
+    const gg = ensureGlobalGrid();
+    if (!gg || !gg.nests || !gg.nests.length || !map) return null;
+    const c = map.getCenter();
+    const hit = sampleCoastalNest(gg.nests, c.lat, c.lng);
+    if (hit) return hit;
+    const b = map.getBounds();
+    const w0 = ((((b.getWest() + 180) % 360) + 360) % 360) - 180;
+    const w1 = ((((b.getEast() + 180) % 360) + 360) % 360) - 180;
+    if (b.getNorth() - b.getSouth() < 28) {
+      for (let i = 0; i < gg.nests.length; i++) {
+        const n = gg.nests[i];
+        if (n.lat1 >= b.getSouth() && n.lat0 <= b.getNorth() && !(w1 > w0 && (n.lon1 < w0 || n.lon0 > w1))) return { km: n.km, id: n.id };
+      }
+    }
+    return null;
+  }
   function ensureGlobalGrid() {
     if (ggCache !== null) return ggCache;
     const gg = DATA.backend_grid || DATA.global_grid;
@@ -370,13 +442,22 @@
     const hsFrames = gg.hs20.map(arr => Int16Array.from(arr));
     const pFrames = gg.p1.map(arr => Int16Array.from(arr));
     const teFrames = gg.te10 ? gg.te10.map(arr => Int16Array.from(arr)) : null;
+    const nests = (gg.coastal_nests || []).map(n => ({
+      id: n.id,
+      lat0: n.lat0, dlat: n.dlat, nlat: n.nlat, lat1: n.lat0 + (n.nlat - 1) * n.dlat,
+      lon0: n.lon0, dlon: n.dlon, nlon: n.nlon, lon1: n.lon0 + (n.nlon - 1) * n.dlon,
+      km: n.km || 6.0,
+      kHs: decodeB64U8(n.k_hs_b64),
+      kP: decodeB64U8(n.k_p_b64),
+      hsCap: decodeB64U8(n.hs_cap_b64),
+    }));
     ggCache = {
       lat0: gg.lat0, dlat: gg.dlat, nlat: gg.nlat,
       lon0: gg.lon0, dlon: gg.dlon, nlon: gg.nlon,
       t0Ms: new Date(gg.t0 || DATA.issued).getTime(),
       hours: gg.hours,
       assimilated: Boolean(gg.assimilated),
-      hsFrames, pFrames, teFrames,
+      hsFrames, pFrames, teFrames, nests,
       curFrame: new Float32Array(gg.nlat * gg.nlon),
     };
     return ggCache;
@@ -409,7 +490,9 @@
     }
     return out;
   }
-  function sampleGlobalGrid(gg, curF, la, lo) {
+  function sampleGlobalGrid(gg, curF, la, lo, isSea = false) {
+    const nest = gg.nests && gg.nests.length ? sampleCoastalNest(gg.nests, la, lo) : null;
+    if (nest && !nest.wet) return -1;
     const rF = (la - gg.lat0) / gg.dlat;
     if (rF < -0.5 || rF > gg.nlat - 0.5) return -1;
     const lo360 = ((lo % 360) + 360) % 360;
@@ -429,7 +512,30 @@
     if (v01 >= 0) { valSum += v01 * w01; wSum += w01; }
     if (v10 >= 0) { valSum += v10 * w10; wSum += w10; }
     if (v11 >= 0) { valSum += v11 * w11; wSum += w11; }
-    return wSum > 0 ? (valSum / wSum) : -1;
+    let baseVal = wSum > 0 ? (valSum / wSum) : -1;
+    if (baseVal < 0 && nest && nest.wet) {
+      let sCnt = 0, sTot = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        const rr = r0 + dr;
+        if (rr < 0 || rr >= gg.nlat) continue;
+        for (let dc = -1; dc <= 1; dc++) {
+          const cc = (c0 + dc + nl) % nl;
+          const vv = curF[rr * nl + cc];
+          if (vv >= 0) { sTot += vv; sCnt++; }
+        }
+      }
+      if (sCnt > 0) baseVal = sTot / sCnt;
+    }
+    if (baseVal < 0) return -1;
+    if (nest && nest.wet) {
+      const kRaw = isSea ? nest.kHs : nest.kP;
+      const mult = 1.0 + nest.edgeW * (kRaw - 1.0);
+      let v = baseVal * mult;
+      if (isSea) v = Math.min(v, nest.hsCap);
+      else v = Math.min(v, 0.4906 * nest.hsCap * nest.hsCap * Math.max(6.0, 4.0 + Math.sqrt(nest.hsCap)));
+      return v;
+    }
+    return baseVal;
   }
 
   const WaveHeatLayer = L.Layer.extend({
@@ -471,16 +577,17 @@
     },
     _buildGrid: function () {
       const m = this._map, sz = m.getSize();
-      const gw = Math.min(80, Math.max(40, Math.round(sz.x / 16)));
-      const gh = Math.min(48, Math.max(24, Math.round(sz.y / 16)));
+      const ggObj = ensureGlobalGrid();
+      const isAssimilated = Boolean(ggObj && ggObj.assimilated);
+      const gw = isAssimilated ? Math.min(200, Math.max(80, Math.round(sz.x / 6))) : Math.min(80, Math.max(40, Math.round(sz.x / 16)));
+      const gh = isAssimilated ? Math.min(120, Math.max(48, Math.round(sz.y / 6))) : Math.min(48, Math.max(24, Math.round(sz.y / 16)));
       const b = m.getBounds();
       const key = `${gw}x${gh}|${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${b.getNorth().toFixed(2)},${b.getEast().toFixed(2)}`;
       if (this._gridKey === key && this._cache) return;
       ensureFastLandMask();
       const src = ensureHeatSources();
-      const ggObj = ensureGlobalGrid();
       const hasGG = !!ggObj;
-      const isAssimilated = Boolean(ggObj && ggObj.assimilated);
+      const nests = ggObj ? ggObj.nests : null;
       const nCells = gw * gh;
       const idxArr = new Int16Array(nCells * 4);
       const wArr = new Float32Array(nCells * 4);
@@ -497,10 +604,11 @@
         for (let px = 0; px < gw; px++, ci++) {
           const ll = m.containerPointToLatLng([(px + 0.5) * sz.x / gw, yPx]);
           const la = ll.lat, lo = wrapLon(ll.lng);
-          if (la < -76 || la > 78 || fastIsLand(la, lo)) { alphaArr[ci] = 0; continue; }
+          const nHit = nests ? sampleCoastalNest(nests, la, lo) : null;
+          if (la < -76 || la > 78 || (nHit ? !nHit.wet : fastIsLand(la, lo))) { alphaArr[ci] = 0; continue; }
           cellLat[ci] = la; cellLon[ci] = lo;
           if (isAssimilated) {
-            // Backend already assimilated 240 buoys + 56 virtual points + 0.025deg GEBCO mask; zero client IDW needed
+            // Backend already assimilated 240 buoys + 56 virtual points + 0.025deg GEBCO mask + 4.4-10 km coastal nests
             idxArr[ci * 4] = -1;
             cellDMin[ci] = 9999;
             alphaArr[ci] = (la >= -60 && la <= 72) ? 215 : 0;
@@ -609,7 +717,7 @@
           const i2 = idxArr[base + 2]; if (i2 >= 0) locVal += wArr[base + 2] * vals[i2];
           const i3 = idxArr[base + 3]; if (i3 >= 0) locVal += wArr[base + 3] * vals[i3];
         }
-        const bgVal = curGG ? sampleGlobalGrid(gg, curGG, cellLat[ci], cellLon[ci]) : -1;
+        const bgVal = curGG ? sampleGlobalGrid(gg, curGG, cellLat[ci], cellLon[ci], isSea) : -1;
         let val = 0;
         if (locVal >= 0 && bgVal >= 0) {
           const dMin = cellDMin[ci];
@@ -708,6 +816,7 @@
   };
   map.on('overlayadd overlayremove', () => {
     syncHeatmapControl();
+    legend();
     if ($('alertBadge')) $('alertBadge').classList.toggle('active', map.hasLayer(alertLayer));
     if ($('layersPop') && !$('layersPop').hidden) syncLayersPop();
     else if ($('layersBtn')) $('layersBtn').classList.toggle('active', DECISION_OVERLAYS.some(o => map.hasLayer(o.layer)));
@@ -950,9 +1059,12 @@
   function legend() {
     const lt = $('legend-title'), lb = $('legend-bar'), tk = $('legend-ticks');
     const grad = (st, max) => 'linear-gradient(90deg,' + st.map(([v, c]) => `${rgb(c)} ${(v / max * 100).toFixed(0)}%`).join(',') + ')';
-    if (mode === 'sea') { lt.textContent = 'Significant wave height Hs (m, median)'; lb.style.background = grad(HS_STOPS, 8); tk.innerHTML = '<span>0</span><span>2</span><span>4</span><span>6</span><span>8+</span>'; }
-    else { lt.textContent = 'Wave power (kW per m of crest, median)'; lb.style.background = grad(P_STOPS, 100); tk.innerHTML = '<span>0</span><span>25</span><span>50</span><span>75</span><span>100+</span>'; }
+    const nest = activeNestForMap();
+    const resTag = map.hasLayer(waveHeatmapLayer) ? (nest ? ` · Coastal Nest ~${nest.km} km` : ' · Global 2°') : '';
+    if (mode === 'sea') { lt.textContent = 'Significant wave height Hs (m, median)' + resTag; lb.style.background = grad(HS_STOPS, 8); tk.innerHTML = '<span>0</span><span>2</span><span>4</span><span>6</span><span>8+</span>'; }
+    else { lt.textContent = 'Wave power (kW per m of crest, median)' + resTag; lb.style.background = grad(P_STOPS, 100); tk.innerHTML = '<span>0</span><span>25</span><span>50</span><span>75</span><span>100+</span>'; }
   }
+  map.on('moveend zoomend', legend);
 
   // ---------- header
   const issued = new Date(DATA.issued);
@@ -1074,6 +1186,7 @@
   if ($('skillDlJson')) $('skillDlJson').onclick = () => dlFile('forecast_v2_benchmark.json', JSON.stringify(DATA.benchmark || {}, null, 2), 'application/json');
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if ($('chartModal') && !$('chartModal').hidden) { $('chartModal').hidden = true; return; }
       if ($('skillModal') && !$('skillModal').hidden) $('skillModal').hidden = true;
       if ($('watchlistModal') && !$('watchlistModal').hidden) $('watchlistModal').hidden = true;
       if ($('apiModal') && !$('apiModal').hidden) $('apiModal').hidden = true;
@@ -1396,16 +1509,30 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     $('play').textContent = '❚❚';
     timer = setInterval(() => { const nAct = activeH().length; hi = (hi + 1) % nAct; $('hour').value = hi + 1; refresh(); }, 250);
   };
+  let drawerExpanded = false;
+  function setDrawerExpanded(val) {
+    drawerExpanded = !!val;
+    if ($('drawer')) $('drawer').classList.toggle('expanded', drawerExpanded);
+    document.body.classList.toggle('drawer-expanded', drawerExpanded);
+    if ($('drawerExpandBtn')) {
+      $('drawerExpandBtn').classList.toggle('active', drawerExpanded);
+      $('drawerExpandBtn').setAttribute('aria-pressed', drawerExpanded ? 'true' : 'false');
+      $('drawerExpandBtn').textContent = drawerExpanded ? '⤡ Restore' : '⤢ Expand';
+    }
+  }
+  if ($('drawerExpandBtn')) $('drawerExpandBtn').onclick = () => setDrawerExpanded(!drawerExpanded);
   $('close').onclick = () => {
     $('drawer').hidden = true; document.body.classList.remove('drawer-open');
+    document.body.classList.remove('drawer-expanded');
     selected = null;
     clearVirtualPins();
     refresh();
   };
 
-  // ---------- charts (plain SVG)
-  function chart({ series, band, extBand = null, ymin = 0, ymax, tmax = 72, refs = [], obs = [], future = [], t0, nowIdx, unit, w = 420, h = 170 }) {
-    const pad = { l: 34, r: 16, t: 8, b: 20 };
+  // ---------- charts (plain SVG) + Figure Lightbox Enlarge
+  let drawerCharts = [];
+  function chart({ series, band, extBand = null, ymin = 0, ymax, tmax = 72, refs = [], obs = [], future = [], t0, nowIdx, unit, w = 420, h = 170, padScale = 1 }) {
+    const pad = { l: Math.round(34 * padScale), r: Math.round(16 * padScale), t: Math.round(8 * padScale), b: Math.round(20 * padScale) };
     const tmin = obs.length ? Math.min(-48, ...obs.map(o => o[0])) : 0;
     const xs = (t) => pad.l + (t - tmin) / (tmax - tmin) * (w - pad.l - pad.r);
     let vals = [].concat(...series.map(s => s.y), band ? band[1] : [], extBand ? extBand[1] : [], obs.map(o => o[1]), future.map(o => o[1]), refs.map(r => r.v)).filter(v => v != null && !isNaN(v));
@@ -1444,6 +1571,40 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     return g + '</svg>';
   }
   const rel = (pairs, t0) => (pairs || []).map(([t, v]) => [(new Date(t) - new Date(t0)) / 3600e3, v]);
+  function registerChartSection(title, meta, cfg, legendHtml, extraHtml = '', noteHtml = '') {
+    const idx = drawerCharts.length;
+    drawerCharts.push({ kind: 'ts', title, meta, cfg, legendHtml });
+    return `<div class="section chart"><div class="chart-head"><h3>${title}</h3><button class="exp-btn chart-zoom-btn" type="button" data-chart-idx="${idx}" title="Enlarge figure">⤢ Enlarge</button></div>${extraHtml}<div class="chart-svg-wrap" data-chart-idx="${idx}">${chart(cfg)}</div><div class="chart-legend">${legendHtml}</div>${noteHtml}</div>`;
+  }
+  function openChartLightbox(idx) {
+    const item = drawerCharts[idx];
+    if (!item || !$('chartModal')) return;
+    $('chartModalTitle').textContent = item.titleText || item.title.replace(/<[^>]+>/g, '');
+    $('chartModalMeta').textContent = item.meta || '';
+    const bigSvg = item.kind === 'polar'
+      ? renderPolarRoseSvg(item.polar, 360)
+      : chart(Object.assign({}, item.cfg, { w: 920, h: 360, padScale: 1.4 }));
+    $('chartModalSvg').innerHTML = bigSvg;
+    $('chartModalLegend').innerHTML = item.legendHtml || '';
+    if ($('chartModalDlSvg')) {
+      $('chartModalDlSvg').onclick = () => {
+        const cleanTitle = ($('chartModalTitle').textContent || 'wave_figure').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+        dlFile(`${cleanTitle}.svg`, $('chartModalSvg').innerHTML, 'image/svg+xml');
+      };
+    }
+    $('chartModal').hidden = false;
+  }
+  if ($('chartModalClose')) $('chartModalClose').onclick = () => { $('chartModal').hidden = true; };
+  if ($('chartModal')) $('chartModal').onclick = (e) => { if (e.target === $('chartModal')) $('chartModal').hidden = true; };
+  if ($('detail')) {
+    $('detail').addEventListener('click', (e) => {
+      const trig = e.target.closest('[data-chart-idx]');
+      if (trig) {
+        const idx = +trig.dataset.chartIdx;
+        if (!isNaN(idx)) openChartLightbox(idx);
+      }
+    });
+  }
 
   // ---------- drawer + virtual buoy + planning window
   function dlFile(name, txt, mime) {
@@ -1650,9 +1811,9 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       for (let i = 0; i < N; i++) {
         const tMs = t0Ms + H[i] * 3600e3;
         const fH = buildGlobalGridFrame(gg, tMs, true);
-        const hVal = sampleGlobalGrid(gg, fH, lat, wLo);
+        const hVal = sampleGlobalGrid(gg, fH, lat, wLo, true);
         const fP = buildGlobalGridFrame(gg, tMs, false);
-        const pVal = sampleGlobalGrid(gg, fP, lat, wLo);
+        const pVal = sampleGlobalGrid(gg, fP, lat, wLo, false);
         if (hVal >= 0 && pVal >= 0) {
           gHs.push(hVal); gP.push(pVal);
           gTe.push(hVal > 0.25 ? Math.max(3, Math.min(22, pVal / (0.4906 * hVal * hVal))) : 7.5);
@@ -1722,9 +1883,11 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       </select></label></div>`;
     const curI = Math.min(hi, N - 1);
     const r2Val = gaugeSlope > 0 && g.wave_hs?.[curI] != null ? stockdonRunup(g.wave_hs[curI], g.wave_tp?.[curI] || 8, gaugeSlope) : 0;
-    return `<div class="section chart"><h3>Total water level at ${g.name} (m above MHHW)${gaugeSlope > 0 ? ` · R2% +${r2Val.toFixed(2)}m` : ''}</h3>${slopeCtrl}${chart({ series: ser, band: [twlLo, twlHi, '#2dd4bf'], ymin: Math.min(...g.tide.filter(v => v != null)) - .1,
-      refs: [{ v: th.minor, c: '#facc15', label: 'minor flood' }, { v: th.moderate, c: '#fb923c', label: 'moderate' }], obs: wlo, future: wlf, nowIdx: Math.min(hi, N - 1) })}
-      <div class="chart-legend"><span><i style="background:#2dd4bf"></i>${gaugeSlope > 0 ? 'tide + surge + R2% runup' : 'tide + AI surge'}</span><span><i style="background:#94a3b8"></i>astronomical tide</span>${g.stofs_twl ? '<span><i style="background:#fb923c"></i>NOAA STOFS-2D</span>' : ''}<span>● observed</span></div>${isProv ? '<p class="note">Provisional flood thresholds (NOAA Sweet et al. 2018 scaling applied to local great diurnal tide range). Verify against local national harbor/authority flood levels.</p>' : ''}</div>`;
+    const gTitle = `Total water level at ${g.name} (m above MHHW)${gaugeSlope > 0 ? ` · R2% +${r2Val.toFixed(2)}m` : ''}`;
+    const gCfg = { series: ser, band: [twlLo, twlHi, '#2dd4bf'], ymin: Math.min(...g.tide.filter(v => v != null)) - .1,
+      refs: [{ v: th.minor, c: '#facc15', label: 'minor flood' }, { v: th.moderate, c: '#fb923c', label: 'moderate' }], obs: wlo, future: wlf, nowIdx: curI };
+    const gLeg = `<span><i style="background:#2dd4bf"></i>${gaugeSlope > 0 ? 'tide + surge + R2% runup' : 'tide + AI surge'}</span><span><i style="background:#94a3b8"></i>astronomical tide</span>${g.stofs_twl ? '<span><i style="background:#fb923c"></i>NOAA STOFS-2D</span>' : ''}<span>● observed</span>`;
+    return registerChartSection(gTitle, `${gaugeAgencyName(g)} (${gid})`, gCfg, gLeg, slopeCtrl, isProv ? '<p class="note">Provisional flood thresholds (NOAA Sweet et al. 2018 scaling applied to local great diurnal tide range). Verify against local national harbor/authority flood levels.</p>' : '');
   }
   let watchlist = [];
   try { watchlist = JSON.parse(localStorage.getItem('wave_watchlist_v1') || '[]') || []; } catch (_) { watchlist = []; }
@@ -1736,6 +1899,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     syncWatchlistBadge();
   }
   function renderGauge(gid) {
+    drawerCharts = [];
     const g = gauges[gid], curI = Math.min(hi, N - 1), w = floodAt(gid, curI);
     $('detail').innerHTML = `<div class="d-head"><h2>${g.name}</h2><div class="meta">${gaugeAgencyName(g)} tide gauge ${gid}${g.region ? ` · ${g.region}` : ''} · forecast from ${fmtT(new Date(g.t0))}</div>
       <div class="chips"><span class="chip">Municipal</span><span class="chip">${isReplay ? 'waves from ERA5 point (no live buoy)' : 'waves from live forecast grid (tide gauge)'}</span></div>
@@ -1745,6 +1909,7 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     if ($('gSlopeSel')) $('gSlopeSel').onchange = (e) => { gaugeSlope = +e.target.value; refresh(); };
   }
   function renderDetail(sid) {
+    drawerCharts = [];
     const s = getStation(sid), gids = gaugeOf[sid] || [];
     if (!s) return;
     const w = warnAt(sid, hi);
@@ -1911,19 +2076,22 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     if (s.hs_sw && !show10d) hsSeries.push({ y: s.hs_sw, c: '#a78bfa', wd: 1.2 });
     if (s.raw_hs && !show10d) hsSeries.push({ y: s.raw_hs, c: '#94a3b8', dash: '4 3', wd: 1.2 });
     if (show10d) hsSeries.push({ x: [72].concat(EXT_H), y: [hsEff[1][N - 1]].concat(s.ext_hs[1]), c: '#38bdf8', dash: '5 3', wd: 1.8 });
-    html += `<div class="section chart"><h3>Significant wave height (m)${show10d ? ' · 10-Day Mobilization' : ''}${calInfo ? ` · <span style="color:var(--accent)">Cal ×${calInfo.scale.toFixed(2)}</span>` : ''}</h3>${chart({
+    const hsTitle = `Significant wave height (m)${show10d ? ' · 10-Day Mobilization' : ''}${calInfo ? ` · <span style="color:var(--accent)">Cal ×${calInfo.scale.toFixed(2)}</span>` : ''}`;
+    const hsCfg = {
       series: hsSeries, band: [hsEff[0], hsEff[2], '#38bdf8'],
       extBand: show10d ? [s.ext_hs[0], s.ext_hs[2], EXT_H, '#38bdf8'] : null,
       tmax: show10d ? 240 : 72,
       refs: s.hs_p95 != null ? [{ v: s.hs_p95, c: '#facc15', label: 'P95 local' }, { v: s.hs_p99, c: '#fb923c', label: 'P99' }] : [], obs, future: fut, t0: s.t0, nowIdx: hi
-    })}
-      <div class="chart-legend"><span><i style="background:#38bdf8"></i>AI median${show10d ? ' (72h + 10d)' : ''}</span><span><i style="background:#38bdf8;opacity:.4;height:8px"></i>P10–P90</span>${!show10d && s.hmax ? '<span><i style="background:#fbbf24"></i>Hmax P90</span><span><i style="background:#a78bfa"></i>Swell</span>' : ''}<span>● obs</span></div></div>`;
+    };
+    const hsLeg = `<span><i style="background:#38bdf8"></i>AI median${show10d ? ' (72h + 10d)' : ''}</span><span><i style="background:#38bdf8;opacity:.4;height:8px"></i>P10–P90</span>${!show10d && s.hmax ? '<span><i style="background:#fbbf24"></i>Hmax P90</span><span><i style="background:#a78bfa"></i>Swell</span>' : ''}<span>● obs</span>`;
+    html += registerChartSection(hsTitle, `${s.name} · ${s.lat.toFixed(2)}°, ${s.lon.toFixed(2)}°`, hsCfg, hsLeg);
     if (mode === 'energy' || (s.use || '').includes('mre') || s.isVirtual) {
       const pSeries = [{ y: s.P[1], c: '#f472b6' }];
       if (show10d && s.ext_P?.[1]) pSeries.push({ x: [72].concat(EXT_H), y: [s.P[1][N - 1]].concat(s.ext_P[1]), c: '#f472b6', dash: '5 3', wd: 1.8 });
       const curTe = stVal(s, 'te', null, hi);
-      html += `<div class="section chart"><h3>Wave power (kW/m)</h3>${chart({ series: pSeries, band: [s.P[0], s.P[2], '#f472b6'], extBand: (show10d && s.ext_P) ? [s.ext_P[0], s.ext_P[2], EXT_H, '#f472b6'] : null, tmax: show10d ? 240 : 72, refs: s.P_mean != null ? [{ v: s.P_mean, c: '#a78bfa', label: 'site mean' }] : [], nowIdx: hi })}
-      <div class="chart-legend"><span><i style="background:#f472b6"></i>median</span><span><i style="background:#f472b6;opacity:.4;height:8px"></i>P10–P90</span><span>Te median ${curTe != null ? curTe.toFixed(1) : '–'} s at T+${leadNow} h</span></div></div>`;
+      const pCfg = { series: pSeries, band: [s.P[0], s.P[2], '#f472b6'], extBand: (show10d && s.ext_P) ? [s.ext_P[0], s.ext_P[2], EXT_H, '#f472b6'] : null, tmax: show10d ? 240 : 72, refs: s.P_mean != null ? [{ v: s.P_mean, c: '#a78bfa', label: 'site mean' }] : [], nowIdx: hi };
+      const pLeg = `<span><i style="background:#f472b6"></i>median</span><span><i style="background:#f472b6;opacity:.4;height:8px"></i>P10–P90</span><span>Te median ${curTe != null ? curTe.toFixed(1) : '–'} s at T+${leadNow} h</span>`;
+      html += registerChartSection('Wave power (kW/m)', `${s.name} · ${s.lat.toFixed(2)}°, ${s.lon.toFixed(2)}°`, pCfg, pLeg);
     }
     for (const gid of gids) {
       html += gaugeChart(gid);
@@ -2052,7 +2220,17 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
       <div class="wec-strip" title="Green=Generating (${WEC_CUTIN_HS}–${survCut}m), Amber=Storm Survival (&gt;${survCut}m PTO safe), Slate=Calm (&lt;${WEC_CUTIN_HS}m)">${wecSegs.join('')}</div>
       <div class="win-box" style="border-color:${runCol}55"><span>${vProf ? `${vProf.short || vProf.label} Boarding` : 'Vessel Boarding Window'}</span><span><b style="color:${runCol}">${runText}</b><span class="go-pill" style="background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.4)" title="Correlated 64-member AR(1) + ±2h phase jitter completion probability">Joint Prob ${jProb.anyProbPct.toFixed(0)}%</span><span class="go-pill" style="background:${runCol}22;color:${runCol};border:1px solid ${runCol}55">${isGo ? 'VESSEL GO' : 'VESSEL HOLD'}</span></span></div>
       <div class="go-strip" title="Green=Boat Boarding GO, Red=Boat HOLD across T+${a}h..T+${b}h">${stripSegs.join('')}</div>
-      ${polar6 ? `<div class="polar-wrap"><div>${renderPolarRoseSvg(polar6)}</div><div style="font-size:.82rem;line-height:1.45"><b>6-DOF Optimal DP Heading: ${polar6.optHdg}°</b> <small style="color:var(--muted)">(${polar6.safePct.toFixed(0)}% headings within limit)</small><br>Best-head Roll <b>${polar6.opt.roll.toFixed(1)}°</b> · Pitch <b>${polar6.opt.pitch.toFixed(1)}°</b> · Heave <b>${polar6.opt.heave.toFixed(2)}m</b> · 2h MSI <b>${polar6.opt.msi.toFixed(0)}%</b><br><small style="color:var(--muted)">Worst beam heading ${polar6.worstHdg}° (Roll ${polar6.worst.roll.toFixed(1)}°). Select a vessel RAO above to inspect resonance sensitivity.</small></div></div>` : ''}
+      ${polar6 ? (() => {
+        const pIdx = drawerCharts.length;
+        drawerCharts.push({
+          kind: 'polar',
+          title: `6-DOF Vessel Motion Polar Rose · ${vProf.short || vProf.label}`,
+          meta: `${s.name} at T+${leadNow}h · Optimal heading ${polar6.optHdg}°`,
+          polar: polar6,
+          legendHtml: `<span><i style="background:#38bdf8"></i>Roll amplitude (deg)</span><span><i style="background:#34d399"></i>Optimal DP heading ${polar6.optHdg}°</span><span><i style="background:#f59e0b"></i>Max roll limit ${polar6.maxRollLim}°</span>`,
+        });
+        return `<div class="polar-wrap"><div class="chart-svg-wrap" data-chart-idx="${pIdx}" title="Click to enlarge polar rose">${renderPolarRoseSvg(polar6)}</div><div style="font-size:.82rem;line-height:1.45"><b>6-DOF Optimal DP Heading: ${polar6.optHdg}°</b> <button class="exp-btn chart-zoom-btn" type="button" data-chart-idx="${pIdx}" style="margin-left:6px">⤢ Enlarge</button><br><small style="color:var(--muted)">(${polar6.safePct.toFixed(0)}% headings within limit)</small><br>Best-head Roll <b>${polar6.opt.roll.toFixed(1)}°</b> · Pitch <b>${polar6.opt.pitch.toFixed(1)}°</b> · Heave <b>${polar6.opt.heave.toFixed(2)}m</b> · 2h MSI <b>${polar6.opt.msi.toFixed(0)}%</b><br><small style="color:var(--muted)">Worst beam heading ${polar6.worstHdg}° (Roll ${polar6.worst.roll.toFixed(1)}°).</small></div></div>`;
+      })() : ''}
       ${s.coastal_twl ? `<div class="win-box"><span>Coastal TWL (Astronomical Tide)</span><span><b>${(s.coastal_twl.tide_m?.[Math.min(hi, N - 1)] ?? 0).toFixed(2)} m</b> <small>(${s.coastal_twl.tide_source})</small></span></div>` : ''}
       <div class="stats">
         <div class="stat"><div class="k">${useDev ? 'Mean electric output' : 'Mean wave power'}</div><div class="v">${useDev ? `${meanKw.toFixed(1)} <small>kW (${cfPct.toFixed(0)}% CF)</small>` : `${meanP.toFixed(1)} <small>kW/m</small>`}</div>${useDev ? `<div class="k">Wave flux ${meanP.toFixed(1)} kW/m${survHrs > 0 ? ` · ${survHrs}h zeroed in survival` : ''}</div>` : ''}</div>
@@ -2536,10 +2714,10 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     return { optHdg: opt.hdg, worstHdg: worst.hdg, opt, worst, safePct, rose, maxRollLim };
   }
 
-  function renderPolarRoseSvg(polar) {
+  function renderPolarRoseSvg(polar, sizePx = 136) {
     const cx = 68, cy = 68, rad = 48;
     const maxR = Math.max(polar.maxRollLim * 1.4, polar.worst.roll * 1.1, 2);
-    let g = `<svg viewBox="0 0 136 136" style="width:136px;height:136px;display:block">
+    let g = `<svg viewBox="0 0 136 136" style="width:${sizePx}px;height:${sizePx}px;max-width:100%;margin:0 auto;display:block">
       <circle cx="${cx}" cy="${cy}" r="${rad}" fill="none" stroke="var(--line)" stroke-width="1"/>
       <circle cx="${cx}" cy="${cy}" r="${(rad * (polar.maxRollLim / maxR)).toFixed(1)}" fill="none" stroke="#f59e0b" stroke-dasharray="3 2" stroke-width="1"/>
       <text x="${cx}" y="11" text-anchor="middle" fill="var(--muted)" font-size="8">N 0°</text>

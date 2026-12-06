@@ -90,9 +90,25 @@
 </section>
 
 <aside class="panel drawer" id="drawer" hidden>
-  <button class="close" id="close" aria-label="Close">×</button>
+  <div class="drawer-ctrl">
+    <button class="drawer-expand" id="drawerExpandBtn" type="button" aria-pressed="false" title="Expand buoy details panel to half screen">⤢ Expand</button>
+    <button class="close" id="close" aria-label="Close">×</button>
+  </div>
   <div id="detail"></div>
 </aside>
+
+<div class="modal-ovl" id="chartModal" hidden role="dialog" aria-modal="true" aria-labelledby="chartModalTitle">
+  <div class="modal-card" style="width:min(92vw, 72rem);max-height:92vh">
+    <button class="close" id="chartModalClose" aria-label="Close">×</button>
+    <h2 id="chartModalTitle">Forecast Figure</h2>
+    <div class="note" id="chartModalMeta" style="margin-top:2px"></div>
+    <div class="lightbox-chart" id="chartModalSvg" style="margin-top:12px"></div>
+    <div class="chart-legend" id="chartModalLegend" style="margin-top:10px"></div>
+    <div class="exp-row" style="margin-top:12px">
+      <button class="exp-btn" id="chartModalDlSvg" type="button">Download SVG</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-ovl" id="skillModal" hidden role="dialog" aria-modal="true" aria-labelledby="skillTitle">
   <div class="modal-card">
