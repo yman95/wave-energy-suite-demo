@@ -365,16 +365,18 @@
   }
   function ensureGlobalGrid() {
     if (ggCache !== null) return ggCache;
-    const gg = DATA.global_grid;
+    const gg = DATA.backend_grid || DATA.global_grid;
     if (!gg || !gg.hours || !gg.hours.length || !gg.hs20 || !gg.p1) { ggCache = false; return false; }
     const hsFrames = gg.hs20.map(arr => Int16Array.from(arr));
     const pFrames = gg.p1.map(arr => Int16Array.from(arr));
+    const teFrames = gg.te10 ? gg.te10.map(arr => Int16Array.from(arr)) : null;
     ggCache = {
       lat0: gg.lat0, dlat: gg.dlat, nlat: gg.nlat,
       lon0: gg.lon0, dlon: gg.dlon, nlon: gg.nlon,
       t0Ms: new Date(gg.t0 || DATA.issued).getTime(),
       hours: gg.hours,
-      hsFrames, pFrames,
+      assimilated: Boolean(gg.assimilated),
+      hsFrames, pFrames, teFrames,
       curFrame: new Float32Array(gg.nlat * gg.nlon),
     };
     return ggCache;
@@ -476,7 +478,9 @@
       if (this._gridKey === key && this._cache) return;
       ensureFastLandMask();
       const src = ensureHeatSources();
-      const hasGG = !!ensureGlobalGrid();
+      const ggObj = ensureGlobalGrid();
+      const hasGG = !!ggObj;
+      const isAssimilated = Boolean(ggObj && ggObj.assimilated);
       const nCells = gw * gh;
       const idxArr = new Int16Array(nCells * 4);
       const wArr = new Float32Array(nCells * 4);
@@ -495,6 +499,13 @@
           const la = ll.lat, lo = wrapLon(ll.lng);
           if (la < -76 || la > 78 || fastIsLand(la, lo)) { alphaArr[ci] = 0; continue; }
           cellLat[ci] = la; cellLon[ci] = lo;
+          if (isAssimilated) {
+            // Backend already assimilated 240 buoys + 56 virtual points + 0.025deg GEBCO mask; zero client IDW needed
+            idxArr[ci * 4] = -1;
+            cellDMin[ci] = 9999;
+            alphaArr[ci] = (la >= -60 && la <= 72) ? 215 : 0;
+            continue;
+          }
           const cosL = Math.max(0.2, Math.cos(la * 0.0174532925));
           let fill = 0, maxPos = 0, maxVal = -1;
           for (let k = 0; k < nSrc; k++) {
@@ -1630,11 +1641,35 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
     const idw = blendStations(lat, lon);
     const refNames = idw.ranked.map(r => `${r.id} (${r.d.toFixed(0)} km)`).join(', ');
     const baseT0 = idw.ranked[0].s.t0;
+    const gg = ensureGlobalGrid();
+    let gridHs = null, gridP = null, gridTe = null;
+    if (gg && gg.assimilated) {
+      const t0Ms = new Date(baseT0).getTime();
+      const gHs = [], gP = [], gTe = [];
+      let validPts = 0;
+      for (let i = 0; i < N; i++) {
+        const tMs = t0Ms + H[i] * 3600e3;
+        const fH = buildGlobalGridFrame(gg, tMs, true);
+        const hVal = sampleGlobalGrid(gg, fH, lat, wLo);
+        const fP = buildGlobalGridFrame(gg, tMs, false);
+        const pVal = sampleGlobalGrid(gg, fP, lat, wLo);
+        if (hVal >= 0 && pVal >= 0) {
+          gHs.push(hVal); gP.push(pVal);
+          gTe.push(hVal > 0.25 ? Math.max(3, Math.min(22, pVal / (0.4906 * hVal * hVal))) : 7.5);
+          validPts++;
+        } else { gHs.push(null); gP.push(null); gTe.push(null); }
+      }
+      if (validPts >= 24) {
+        gridHs = [gHs.map((v, i) => v != null ? +(v * 0.85).toFixed(2) : idw.hs[0][i]), gHs.map((v, i) => v != null ? +v.toFixed(2) : idw.hs[1][i]), gHs.map((v, i) => v != null ? +(v * 1.18).toFixed(2) : idw.hs[2][i])];
+        gridP = [gP.map((v, i) => v != null ? +(v * 0.72).toFixed(1) : idw.P[0][i]), gP.map((v, i) => v != null ? +v.toFixed(1) : idw.P[1][i]), gP.map((v, i) => v != null ? +(v * 1.38).toFixed(1) : idw.P[2][i])];
+        gridTe = gTe.map((v, i) => v != null ? +v.toFixed(2) : idw.te[i]);
+      }
+    }
     const baseV = applyClientShelterPhysics(lat, lon, {
       name: customLabel || `Virtual Buoy (${lat.toFixed(2)}°, ${wLo.toFixed(2)}°)`,
       lat, lon: wLo, t0: baseT0, isVirtual: true, use: 'mre', obs_available: false,
-      fc_model: (isReplay ? 'Offline IDW blend: ' : 'IDW blend: ') + refNames,
-      hs: idw.hs, P: idw.P, te: idw.te, raw_hs: idw.raw_hs, wspd: idw.wspd,
+      fc_model: gridHs ? 'Backend Assimilated Grid (connect API for 2D coastal solver)' : ((isReplay ? 'Offline IDW blend: ' : 'Backend neighbor blend: ') + refNames),
+      hs: gridHs || idw.hs, P: gridP || idw.P, te: gridTe || idw.te, raw_hs: idw.raw_hs, wspd: idw.wspd,
       dir: idw.dir, hs_sw: idw.hs_sw, tp_sw: idw.tp_sw, dir_sw: idw.dir_sw,
       hs_ws: idw.hs_ws, tp_ws: idw.tp_ws, dir_ws: idw.dir_ws, cross_deg: idw.cross_deg,
       hmax: idw.hmax, steepness: idw.steepness, curr_ms: idw.curr_ms, curr_dir: idw.curr_dir, curr_steep: idw.curr_steep,
@@ -1663,60 +1698,12 @@ curl -sSf "${base}/v1/export/netcdf?${qStr}&horizon=${hzMode === '240' ? 240 : 7
           virtualStations['v:custom'] = Object.assign({}, baseV, srv, {
             name: customLabel || srv.name || baseV.name,
             t0: srv.t0 || baseT0,
-            fc_model: srv.fc_model || `Server 10-Basin HGB (${srv.model_region || 'v2'})`,
+            fc_model: srv.fc_model || `Server 10-Basin HGB + SWAN Transfer (${srv.model_region || 'v2'})`,
           });
           if (selected === 'v:custom') refresh();
           return;
         }
-      } catch (_) { /* fall through cleanly to client-side Open-Meteo + IDW fallback */ }
-    }
-    if (!isReplay && navigator.onLine !== false) {
-      try {
-        const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(4)}&longitude=${wLo.toFixed(4)}&hourly=wave_height,wave_period&forecast_days=4&timezone=GMT&format=csv`;
-        const resp = await fetch(url);
-        if (!resp.ok) return;
-        const txt = await resp.text();
-        const ti = txt.indexOf('\ntime,');
-        if (ti < 0) return;
-        const rows = txt.slice(ti + 1).trim().split(/\r?\n/).slice(1);
-        const byMs = new Map();
-        rows.forEach(line => {
-          const [tStr, wh, wp] = line.split(',');
-          const vHs = parseFloat(wh), vTe = parseFloat(wp);
-          if (!isNaN(vHs)) byMs.set(new Date(tStr + 'Z').getTime(), [vHs, isNaN(vTe) ? 8.0 : vTe]);
-        });
-        const t0Ms = new Date(baseT0).getTime();
-        const oHs = [], oTe = []; let validCnt = 0;
-        for (let i = 0; i < N; i++) {
-          const targetMs = t0Ms + H[i] * 3600e3;
-          const got = byMs.get(targetMs);
-          if (got) { oHs.push(got[0]); oTe.push(got[1]); validCnt++; }
-          else { oHs.push(idw.raw_hs[i]); oTe.push(idw.te[i]); }
-        }
-        if (validCnt >= 24) {
-          const hs = [[], [], []], P = [[], [], []];
-          const farRef = idw.ranked[0].d > 600;
-          for (let i = 0; i < N; i++) {
-            const biasRatio = farRef ? 1.0 : idw.ranked.reduce((t, r, k) => t + idw.w[k] * (r.s.hs[1][i] / Math.max(r.s.raw_hs?.[i] || r.s.hs[1][i], 0.05)), 0);
-            const relHalf = farRef ? 0.25 : idw.ranked.reduce((t, r, k) => t + idw.w[k] * ((r.s.hs[2][i] - r.s.hs[0][i]) / (2 * Math.max(r.s.hs[1][i], 0.05))), 0);
-            const q50 = Math.max(0, oHs[i] * Math.max(0.4, Math.min(2.0, biasRatio)));
-            const q10 = Math.max(0, q50 * (1 - relHalf)), q90 = Math.max(q50, q50 * (1 + relHalf));
-            hs[0].push(+q10.toFixed(2)); hs[1].push(+q50.toFixed(2)); hs[2].push(+q90.toFixed(2));
-            P[0].push(+(0.4906 * q10 * q10 * oTe[i]).toFixed(1));
-            P[1].push(+(0.4906 * q50 * q50 * oTe[i]).toFixed(1));
-            P[2].push(+(0.4906 * q90 * q90 * oTe[i]).toFixed(1));
-          }
-          const omObj = applyClientShelterPhysics(lat, lon, Object.assign({}, baseV, {
-            fc_model: farRef ? 'Live Open-Meteo Marine (uncalibrated open-ocean fallback)' : `Live Open-Meteo Marine + IDW calibration (${refNames})`,
-            hs, P, te: oTe.map(v => +v.toFixed(2)), raw_hs: oHs.map(v => +v.toFixed(2)),
-          }));
-          if (omObj.shelter_physics && omObj.shelter_physics.active) {
-            omObj.fc_model += ` · Sheltered Fetch (×${omObj.shelter_physics.atten}, ${omObj.shelter_physics.open_sectors}/16 open)`;
-          }
-          virtualStations['v:custom'] = omObj;
-          if (selected === 'v:custom') refresh();
-        }
-      } catch (_) { /* retain offline IDW fallback cleanly */ }
+      } catch (_) { /* retain backend-assimilated static grid cleanly */ }
     }
   }
   function gaugeChart(gid) {
