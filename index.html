@@ -291,8 +291,11 @@
       </div>
       <h1>Wave Prediction &amp; Offshore Energy Suite</h1>
       <p class="lead">
-        Coarse 25–50 km global wave models miss coastal shoaling and sheltering by 25–45%, 99% of coastlines have no buoys, and permitting, vessel RAOs, and IEC bankability live in separate silos. We fuse <b>1974–2026</b> government buoys (11.1M+ hrs &amp; 2.89M spectral T<sub>e</sub> rows) and <b>41 years of 18-mission IMOS satellite altimetry</b> (5.50M pts) into a <b>coordinate-free physics-AI engine</b> running in <b>~12.3 ms/station</b> — cutting live operational NWP wave error <b>-26.5%</b>, coastal RMSE up to <b>-48.3%</b>, H<sub>max</sub> error <b>-40.1%</b> vs. Rayleigh, global surge <b>-28.5%</b> vs. IBE, and coastal WEC energy error <b>-46.6% to -53.4%</b> vs. ERA5/WAM025 across 10 ocean basins.
+        <b>Core Engineering Focus — Validated Physical Wave Prediction:</b> Accurate forecasting of <b>significant wave height (H<sub>s</sub>)</b>, <b>wave frequency &amp; energy period (f<sub>e</sub> / T<sub>e</sub>)</b>, <b>finite-depth wave speed (c<sub>p</sub>, c<sub>g</sub>)</b>, and <b>wave energy flux (P / J)</b> — benchmarked out-of-sample across <b>165,758</b> held-out 2024–2025 spectral buoy pairs (<code>Hs RMSE 0.196–0.209 m</code>, <code>Te MAE 0.414–0.449 s</code>, <code>cg NRMSE 9.2–9.9%</code>, <b>-28.7% Te / -29.3% cg error</b> vs. raw NWP) plus 9 international basins (up to <b>-48.3%</b> Hs RMSE, <b>-53.4%</b> WAM025 energy error). Downstream WEC site screening and vessel transit routing modules remain <b>experimental / conceptual screening only</b>.
       </p>
+      <div style="margin-top:12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(250,204,21,0.45);background:rgba(250,204,21,0.09);font-size:0.86rem;line-height:1.5;color:var(--ink)">
+        <b style="color:var(--amber)">Engineering Validation &amp; Scope Notice:</b> Our primary engineering commitment is proving physical accuracy of core wave fields (<b>H<sub>s</sub></b>, <b>frequency f<sub>e</sub>/T<sub>e</sub></b>, <b>wave speed c<sub>p</sub>/c<sub>g</sub></b>, and <b>wave power P</b>). Ship transit routing, 6-DOF vessel/MWS logs, and WEC LCOE/design dossiers are <b>non-certified experimental screening approximations</b> and must not be used alone for navigation, structural design, or bankable FID decisions.
+      </div>
     </header>
 
     <section class="grid">
@@ -330,16 +333,16 @@
 
       <article class="card" id="cardAtlas">
         <div>
-          <div class="card-kicker">Product 2 · Resource &amp; Techno-Economics</div>
-          <h2>Global WEC Site Selection Atlas</h2>
+          <div class="card-kicker">Product 2 · Conceptual Resource Screening (Non-Bankable)</div>
+          <h2>Global WEC Site Screening Atlas <small style="font-size:0.75rem;color:var(--amber)">(Screening Only)</small></h2>
           <p>
-            Global screening across North America, NW Europe, North Atlantic, Australia, New Zealand, South America, Africa &amp; Indian Ocean, Japan/China &amp; India using 9-basin AI Coastal Downscaling v2,
-            multi-decade (1974–2026) anchored Hs,50 extremes, and GEBCO coastal bathymetry.
+            Early-stage global coastal wave-resource screening across 15 regions using 9-basin AI Coastal Downscaling v2,
+            multi-decade (1974–2026) anchored Hs,50 extremes, and GEBCO bathymetry. <em>Conceptual screening proxy only — not certified WEC design or bankable FID data.</em>
           </p>
           <ul>
-            <li><strong>15,763 mapped coastal sites</strong> across 15 regions with Wait-on-Weather (≥12h / ≥24h) persistence, seabed anchor screening, <strong>NOAA + TeleGeography Global Cables (2,391)</strong>, <strong>WDPA Global MPAs</strong> &amp; <strong>AIS</strong></li>
-            <li><strong>Bankable Site Dossier (IEC / DNV):</strong> one-click 50-yr &amp; 100-yr <em>IFORM</em> (T<sub>p</sub>, H<sub>s</sub>) contours, H<sub>s</sub> × T<sub>e</sub> scatter matrix, directional wave rose &amp; P50/P75/P90 AEP waterfall</li>
-            <li><strong>4 Sandia WEC architectures + CSV upload:</strong> RM3, RM5, RM6 &amp; PB10 with Federal ITC &amp; tariff parity</li>
+            <li><strong>15,763 mapped coastal sites</strong> synced live with Forecast v2 (ocean-masked wave heatmap, Wait-on-Weather persistence, <strong>NOAA + TeleGeography Global Cables</strong>, <strong>WDPA MPAs</strong> &amp; <strong>AIS</strong>)</li>
+            <li><strong>Conceptual Screening Dossier:</strong> preliminary 50/100-yr <em>IFORM</em> contours, H<sub>s</sub> × T<sub>e</sub> scatter matrix, directional wave rose &amp; P50/P75/P90 yield estimates (uncertified)</li>
+            <li><strong>4 Reference WEC architectures + CSV upload:</strong> RM3, RM5, RM6 &amp; PB10 exploratory screening curves</li>
             <li><strong>Cross-product deep-links &amp; exports:</strong> jump into 72h–10d Forecast, Esri Ocean/Satellite views, PDF/JSON Dossier &amp; CSV/GeoJSON</li>
           </ul>
         </div>
@@ -363,6 +366,12 @@
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td>Core Wave Physics (<span class="mono">165,758</span> Held-Out 2024–2025 Spectral Pairs)</td>
+              <td>H<sub>s</sub> · Frequency f<sub>e</sub>/T<sub>e</sub> · Speed c<sub>g</sub>/c<sub>p</sub> · Flux P</td>
+              <td class="mono"><span class="ok">Hs 0.196 m</span> · <span class="ok">Te 0.414 s</span> · <span class="ok">cg 9.2%</span> · P <span class="mono">7.51 kW/m</span> (r=0.966)</td>
+              <td>PASS on H<sub>s</sub> (<span class="ok">-9.6%</span> vs raw), f<sub>e</sub>/T<sub>e</sub> (<span class="ok">-28.7%</span> vs raw), &amp; c<sub>g</sub> (<span class="ok">-29.3%</span> vs raw, 6 arrival corridors); quadratic P NRMSE <span class="mono">50.3%</span> flagged honest FAIL vs strict 35% gate (bias <span class="mono">-2.4%</span>, finite-depth removes <span class="mono">-12.2%</span> shallow bias)</td>
+            </tr>
             <tr>
               <td>Live Rolling Operational NWP (<span class="mono">5,537</span> pairs)</td>
               <td>Real-Time 1–72h Hs RMSE &amp; Cov80</td>

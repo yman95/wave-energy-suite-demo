@@ -852,6 +852,8 @@ body.ruler-mode #map{cursor:crosshair!important}
 @media print{#map,#side,#legend,#sheet,.leaflet-control-container,.card .x,.noprint,.tour-ring,.tour-card{display:none!important}
   body{overflow:visible;background:#fff;color:#000}.ovl{position:static;background:none;padding:0;display:block}.ovl:not(.printme){display:none!important}
   .card{box-shadow:none;border:0;width:100%;padding:0}}
+.disclaimer-banner{margin:8px 0 0;padding:8px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--warn) 48%,var(--line));background:color-mix(in srgb,var(--warn) 10%,var(--panel));font-size:11.5px;line-height:1.45;color:var(--ink)}
+.disclaimer-banner b{color:var(--warn)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 
@@ -861,8 +863,9 @@ body.ruler-mode #map{cursor:crosshair!important}
   <div class="brand">
     <div>
       <h1>Global Wave Energy Site Atlas</h1>
-      <p><span id="devname">RM3 point absorber</span> · 2026 US$ · model v2.3</p>
+      <p><span id="devname">RM3 point absorber</span> · 2026 US$ · Screening Only (Non-Bankable)</p>
       <span class="live-badge" id="liveSyncBadge">Synced with Wave Forecast v2</span>
+      <div class="disclaimer-banner"><b>Screening Only:</b> Conceptual WEC yield, mooring, &amp; LCOE screening proxy — not certified engineering design or bankable FID data. Prioritizes underlying wave height, period &amp; wave flux accuracy.</div>
       <div class="tools" id="devwrap" hidden style="align-items:center"><label for="a_dev" class="note" style="margin:0">Device</label><select id="a_dev" style="font:12px var(--f-body);padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink)"><option value="rm3">RM3 point absorber (286 kW)</option></select><input type="file" id="csvDev" accept=".csv" hidden><button class="tbtn" id="btnCsvDev" type="button" title="Upload a 2D (Hs, Te) electric power matrix CSV (kW)">Upload CSV</button></div>
       <div class="tools"><button class="tbtn pri" id="btnGuide">How to read this map</button><button class="tbtn" id="btnBriefs">Top 5 areas</button><a class="tbtn" href="../ocean-wave-demo/index.html">72h Forecast ↗</a><button class="tbtn" id="btnExpCsv" type="button" title="Download filtered sites as CSV">Export CSV</button><button class="tbtn" id="btnExpGeo" type="button" title="Download filtered sites as GeoJSON">Export GeoJSON</button></div>
       <p class="note" id="contact" hidden style="margin-top:6px"></p>
@@ -975,7 +978,7 @@ body.ruler-mode #map{cursor:crosshair!important}
     <li><span><b>Change the assumptions</b> under <i>Cost assumptions</i> (array size, vessel day rate, discount rate, cable cost). Every site is re-ranked instantly. The ranking barely moves under ±30% changes in any one cost.</span></li>
     <li><span><b>Check the confidence.</b> US sites use a 200 m wave model checked against buoys. Canadian and Alaskan sites use an AI correction of global data, with a typical energy error of 5–16%. <i>About the data</i> gives the full validation.</span></li>
   </ol>
-  <p class="note" style="margin-top:12px">RM3 is a public, unoptimised reference design. Compare sites with each other, not with grid prices.</p>
+  <p class="note" style="margin-top:12px"><b>Conceptual Screening Only:</b> RM3/RM5/RM6/PB10 array costs, mooring fatigue, and seabed classes are uncertified early-stage proxies — not engineering design or bankable FID figures.</p>
   <div class="tools noprint" style="margin-top:14px"><button class="tbtn pri" data-close>Explore the map</button><button class="tbtn" id="g2b">See the top 5 areas</button></div>
 </div></div>
 <div class="ovl" id="briefs" hidden role="dialog" aria-modal="true" aria-labelledby="b-t"><div class="card">
@@ -987,7 +990,8 @@ body.ruler-mode #map{cursor:crosshair!important}
 </div></div>
 <div class="ovl" id="dossier" hidden role="dialog" aria-modal="true" aria-labelledby="d-t"><div class="card" style="width:min(900px,100%)">
   <button class="x" data-close aria-label="Close">×</button>
-  <h2 id="d-t">Bankable Site Dossier (IEC TS 62600-101 / DNV-RP-C205)</h2>
+  <h2 id="d-t">Preliminary Screening Dossier (Conceptual Only — Non-Bankable)</h2>
+  <div class="disclaimer-banner"><b>Conceptual / Non-Bankable Screening Only:</b> IFORM extreme wave contours, P50/P75/P90 energy estimates, mooring fatigue life, and LCOE outputs are screening proxies derived from regional wave resource statistics. Commission site-specific physical buoy campaigns, spectral tank testing, and certified structural engineering before FID.</div>
   <div id="dosBody"></div>
   <div class="tools noprint" style="margin-top:14px"><button class="tbtn pri" id="dprint">Print / Save PDF Dossier</button><button class="tbtn" id="ddlJson" type="button">Download Dossier JSON</button><button class="tbtn" data-close>Close</button></div>
 </div></div>
@@ -1781,7 +1785,7 @@ function detail(i){
   $('#detail').innerHTML = `
   <div class="sh-head"><h2>${placeName(i)}</h2>
     <div class="coord">${Math.abs(D.lat[i]).toFixed(2)}°${D.lat[i]>=0?'N':'S'} ${Math.abs(D.lon[i]).toFixed(2)}°${D.lon[i]>=0?'E':'W'} · ${M.regions[D.reg[i]]}</div>
-    <div class="tools" style="margin-top:8px"><button class="tbtn pri" id="btnDossier" type="button">Site Dossier (IEC / DNV)</button><a class="tbtn" href="../ocean-wave-demo/index.html#${D.lat[i].toFixed(3)},${D.lon[i].toFixed(3)}">72h–10d Forecast ↗</a></div>
+    <div class="tools" style="margin-top:8px"><button class="tbtn pri" id="btnDossier" type="button">Screening Dossier (Concept)</button><a class="tbtn" href="../ocean-wave-demo/index.html#${D.lat[i].toFixed(3)},${D.lon[i].toFixed(3)}">72h–10d Forecast ↗</a></div>
     <div class="pills"><span class="pill ${src[1]}">${src[0]}</span>
       <span class="pill ${depthOk?'ok':'mid'}">${fmt(D.depth[i])} m deep${depthOk?'':' · outside RM3 range'}</span>
       ${D.dist_shore_km[i]>50?'<span class="pill mid">Long export cable</span>':''}
@@ -2191,10 +2195,10 @@ function openDossier(i){
   $('#dosBody').innerHTML = `
     <p class="note" style="font-size:12.5px;margin-top:4px"><b>${placeName(i)}</b> (${M.regions[D.reg[i]]} · ${Math.abs(D.lat[i]).toFixed(2)}°${D.lat[i]>=0?'N':'S'} ${Math.abs(D.lon[i]).toFixed(2)}°${D.lon[i]>=0?'E':'W'} · ${fmt(D.depth[i])} m depth · ${A.units}× ${devName} · wake q=${qFac.toFixed(2)})</p>
     <div class="bgrid">
-      <div><div class="k">P50 Bankable AEP</div><div class="v">${fmt(aep50)}<small> MWh/yr</small></div><div class="note">$${fmt(lcoe50,2)}/kWh</div></div>
-      <div><div class="k">P75 Project AEP</div><div class="v">${fmt(aep75)}<small> MWh/yr</small></div><div class="note">$${fmt(lcoe75,2)}/kWh</div></div>
-      <div><div class="k">P90 Project AEP</div><div class="v">${fmt(aep90)}<small> MWh/yr</small></div><div class="note">$${fmt(lcoe90,2)}/kWh (σ=${fmt(sigTot*100,1)}%)</div></div>
-      <div><div class="k">Extreme H<sub>s,50</sub> / H<sub>s,100</sub></div><div class="v">${fmt(D.hs50[i],1)} / ${fmt(hs100,1)}<small> m</small></div><div class="note">Mooring DFF=3 life: ${fmt(moorFatYr,1)} yr</div></div>
+      <div><div class="k">P50 Screening AEP</div><div class="v">${fmt(aep50)}<small> MWh/yr</small></div><div class="note">$${fmt(lcoe50,2)}/kWh (est.)</div></div>
+      <div><div class="k">P75 Screening AEP</div><div class="v">${fmt(aep75)}<small> MWh/yr</small></div><div class="note">$${fmt(lcoe75,2)}/kWh</div></div>
+      <div><div class="k">P90 Screening AEP</div><div class="v">${fmt(aep90)}<small> MWh/yr</small></div><div class="note">$${fmt(lcoe90,2)}/kWh (σ=${fmt(sigTot*100,1)}%)</div></div>
+      <div><div class="k">Extreme H<sub>s,50</sub> / H<sub>s,100</sub></div><div class="v">${fmt(D.hs50[i],1)} / ${fmt(hs100,1)}<small> m</small></div><div class="note">Est. DFF=3 life: ${fmt(moorFatYr,1)} yr</div></div>
     </div>
     <div class="dos-grid">
       <div class="dos-box"><h4>DNV-RP-C205 §3.7.2 IFORM Contours (50-yr blue, 100-yr red)</h4>${svgI}<p class="note" style="margin-top:4px">Weibull k=${wbK.toFixed(2)}, λ=${wbLam.toFixed(2)}m; dashed amber = shallow-water breaking limit (0.55 d).</p></div>

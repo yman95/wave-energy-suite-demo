@@ -45,7 +45,7 @@
       <button class="vbtn alert-pill" id="alertBadge" hidden title="Show active NWS &amp; ECCC coastal hazard alerts"></button>
       <button class="vbtn live-pill" id="livePill" hidden title="Rolling 30-day live operational verification &amp; conformal calibration"></button>
       <button class="vbtn" id="wlBtn" title="Multi-site fleet portfolio watchlist &amp; dispatch alerts">★ Watchlist (0)</button>
-      <button class="vbtn" id="opsBtn" title="Port-to-Site vessel transit weather routing &amp; multi-stage campaign Wait-on-Weather charter cost simulator">⛴ Route &amp; Cost</button>
+      <button class="vbtn" id="opsBtn" title="Experimental Port-to-Site transit screening &amp; Wait-on-Weather estimate (not certified for navigation)">⛴ Route &amp; Cost (Beta)</button>
       <button class="vbtn" id="layersBtn" title="Toggle shipping lanes, Indigenous areas, MPAs, submarine cables &amp; AIS">⚖ Layers</button>
       <button class="vbtn" id="virtualBtn" title="Click anywhere on the ocean for an AI-simulated Virtual Buoy 10-day forecast">Virtual Buoy</button>
       <button class="vbtn" id="rulerBtn" type="button" title="Click points on the map to measure geodesic distance (km, nm, mi) &amp; vessel transit time">📏 Ruler</button>
@@ -110,11 +110,11 @@
   <div class="modal-card">
     <h2 id="legalTitle">Marine &amp; Coastal Decision-Support Notice</h2>
     <div class="legal-box">
-      <p><strong>Important Safety &amp; Liability Disclaimer (Notice v2026-11-v3):</strong></p>
+      <p><strong>Engineering Scope &amp; Validation Notice (v2026-12):</strong></p>
       <ul>
-        <li><strong>Decision-Support Only:</strong> This platform provides statistical post-processing and site-screening analytics. It is <strong>not</strong> an official aid to navigation, maritime distress system, or primary life-safety warning service.</li>
-        <li><strong>Authoritative Official Forecasts:</strong> Always consult official marine, surf, storm-surge, and tsunami warnings issued by national authorities including <strong>NOAA / NWS / NTWC / PTWC</strong> (US), <strong>ECCC / DFO</strong> (Canada), <strong>UK Met Office / Met Éireann / Météo-France / AEMET / IPMA</strong> (Europe), <strong>BOM</strong> (Australia), <strong>MetService</strong> (New Zealand), and <strong>SHOA</strong> (Chile).</li>
-        <li><strong>Latency &amp; User Responsibility:</strong> Telemetry, coastal observations, or upstream feeds may lag or drop out during severe weather. Operators and municipalities assume full responsibility for navigation, O&amp;M dispatch, and emergency decisions.</li>
+        <li><strong>Validated Core Focus — Wave Physics:</strong> Core development and out-of-sample spectral validation prioritize significant wave height (H<sub>s</sub>), wave frequency/period (f<sub>e</sub>/T<sub>e</sub>), finite-depth wave speed (c<sub>p</sub>, c<sub>g</sub>), and wave energy flux (P).</li>
+        <li><strong>Experimental Screening Modules:</strong> Ship transit routing, 6-DOF vessel motion, charter WoW cost, MWS sign-off logs, and WEC design/LCOE estimators are <strong>preliminary screening proxies only</strong> and are <strong>not certified</strong> for marine navigation, structural engineering design, or bankable FID decisions.</li>
+        <li><strong>Authoritative Official Forecasts:</strong> Always verify life-safety &amp; navigational decisions against national marine authorities including <strong>NOAA / NWS / NTWC / PTWC</strong> (US), <strong>ECCC / DFO</strong> (Canada), <strong>UK Met Office / Met Éireann / Météo-France / AEMET / IPMA</strong> (Europe), <strong>BOM</strong> (Australia), <strong>MetService</strong> (NZ), and <strong>SHOA</strong> (Chile).</li>
       </ul>
     </div>
     <label class="legal-ack"><input type="checkbox" id="legalChk"> I understand and accept that this tool is for decision support only.</label>
@@ -204,7 +204,8 @@
 <div class="modal-ovl" id="opsModal" hidden role="dialog" aria-modal="true" aria-labelledby="opsTitle">
   <div class="modal-card" style="width:min(74rem, 98vw)">
     <button class="close" id="opsClose" aria-label="Close">×</button>
-    <h2 id="opsTitle">Port-to-Site Transit Router &amp; Charter WoW Cost Simulator</h2>
+    <h2 id="opsTitle">Experimental Transit &amp; Campaign Screening (Beta — Not for Navigation)</h2>
+    <div class="disclaimer-banner"><strong>Screening Only (Not Certified Navigation or Charter Engineering):</strong> Port-to-site routing and charter Wait-on-Weather cost outputs use simplified climatological &amp; coastal-mask approximations. Do not use for voyage routing, vessel stability, or contractual decisions; prioritize validated core wave physics (H<sub>s</sub>, frequency, c<sub>g</sub>, wave energy).</div>
     <div class="ops-tabs" role="tablist">
       <button class="rbtn active" type="button" data-opstab="route">⛴ A → B Port-to-Site Transit</button>
       <button class="rbtn" type="button" data-opstab="campaign">💰 Campaign &amp; Charter WoW Cost</button>
@@ -253,8 +254,9 @@
 <div class="modal-ovl" id="mwsModal" hidden role="dialog" aria-modal="true" aria-labelledby="mwsTitle">
   <div class="modal-card" style="width:min(62rem, 100%)">
     <button class="close" id="mwsClose" aria-label="Close">×</button>
-    <h2 id="mwsTitle">MWS Decision Sign-Off Certificate &amp; Contractual Downtime Ledger</h2>
-    <p class="note">Freeze an immutable SHA-256 forecast snapshot, 6-DOF roll envelope, joint window probability, and live buoy observation for offshore insurance, HSE compliance, and charter-party Wait-on-Weather claims.</p>
+    <h2 id="mwsTitle">Experimental Ops Log Snapshot (Screening Only — Not Certified MWS)</h2>
+    <div class="disclaimer-banner"><strong>Non-Certified Screening Record:</strong> This frozen snapshot logs model outputs and simplified 6-DOF screening proxies only. It is not an accredited Marine Warranty Surveyor (MWS) certificate, Class approval, or contractual arbitration record.</div>
+    <p class="note">Freeze a local SHA-256 forecast snapshot and live buoy observation log for internal review.</p>
     <div class="window" style="margin-top:10px">
       <label>Station / Site<select id="mwsStnSel"></select></label>
       <label>Vessel Profile<select id="mwsVesSel"></select></label>
@@ -279,7 +281,8 @@
 <div class="modal-ovl" id="briefModal" hidden role="dialog" aria-modal="true" aria-labelledby="briefTitle">
   <div class="modal-card" style="width:min(64rem, 100%)">
     <button class="close" id="briefClose" aria-label="Close">×</button>
-    <h2 id="briefTitle">05:00 Morning Marine Operations Dispatch Brief</h2>
+    <h2 id="briefTitle">Morning Marine Screening Brief (Experimental)</h2>
+    <div class="disclaimer-banner"><strong>Screening Summary Only:</strong> Vessel workability, transit, and WEC generation sections are preliminary estimates; verify official marine forecasts before operational dispatch.</div>
     <div class="exp-row noprint">
       <button class="legal-accept" id="briefPrintBtn" type="button">Print / Save PDF Brief</button>
       <button class="exp-btn" id="briefDlHtmlBtn" type="button">Download HTML Pack</button>
